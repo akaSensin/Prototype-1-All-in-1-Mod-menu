@@ -79,6 +79,12 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [*]This mod contains [b]zero[/b] networking code or external connections. The complete C++ source code is open-source on [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url] so anyone can inspect or compile [i]xinput1_3.dll[/i] themselves.
 [/list]
 
+[size=4][b]Open Source & MIT License[/b][/size]
+[list]
+[*]This mod is [b]100% open source[/b] under the [b]MIT License[/b].
+[*]You are free to [b]fork, edit, customize[/b], and build your own version from the source code on [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url].
+[/list]
+
 [size=4][b]Credits[/b][/size]
 Made by sensin or akasensin on GitHub
 [url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]
@@ -123,6 +129,12 @@ Made by sensin or akasensin on GitHub
 [list]
 [*]بعض برامج الحماية قد تصنف الملف بالخطأ كـ False Positive بسبب استخدام MinHook وأزرار الاختصار (Insert / F7 / F8) والتقاط الصور.
 [*]الملف لا يحتوي على أي اتصال بالإنترنت نهائياً، والكود المصدري مفتوح بالكامل على [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url].
+[/list]
+
+[size=4][b]مفتوح المصدر ورخصة MIT[/b][/size]
+[list]
+[*]هذا المود [b]مفتوح المصدر بالكامل[/b] تحت رخصة [b]MIT[/b].
+[*]يمكنك عمل [b]Fork[/b] وتعديل الكود وتخصيص المود بحرية تامة عبر [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url].
 [/list]
 
 [size=4][b]الحقوق[/b][/size]

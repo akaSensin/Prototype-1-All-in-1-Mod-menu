@@ -64,6 +64,11 @@ cmake --build mod_src/build --config Release
 - Because `xinput1_3.dll` is an unsigned 32-bit DLL proxy that uses `MinHook` for in-process Direct3D 9 / DirectInput8 / engine hooking, `GetAsyncKeyState` for hotkeys (`Insert`, `F7`, `F8`), and WIC for `F8` Photo Mode `.png` screenshots, some heuristic antivirus engines (such as Bkav `BScope.TrojanPSW.Salat`) may flag it as a **false positive**.
 - The DLL has **zero** networking imports or internet code. You can inspect every source file in `mod_src/` and compile `xinput1_3.dll` yourself from source using the CMake steps above.
 
+## Open Source & License (MIT)
+
+- This mod is **100% open source** under the **MIT License**.
+- You are free to **fork**, **edit**, **customize**, and redistribute your own builds or improvements on GitHub: https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu
+
 ## Credits
 
 Made by sensin or akasensin on GitHub
