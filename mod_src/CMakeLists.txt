@@ -43,6 +43,7 @@ add_library(xinput1_3 SHARED
     src/d3d9_hook.cpp
     src/overlay.cpp
     src/xinput1_3.def
+    src/version.rc
 )
 
 set_target_properties(xinput1_3 PROPERTIES

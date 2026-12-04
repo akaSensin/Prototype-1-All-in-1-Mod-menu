@@ -73,6 +73,12 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [*]GitHub Repository: [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu[/url]
 [/list]
 
+[size=4][b]Antivirus / VirusTotal False Positive Note[/b][/size]
+[list]
+[*]Some heuristic antivirus scanners (for example Bkav [i]BScope.TrojanPSW.Salat[/i]) may flag unsigned DLL proxies that use MinHook API hooking, hotkey polling ([i]Insert[/i], [i]F7[/i], [i]F8[/i]), and screenshot saving as a [b]false positive[/b].
+[*]This mod contains [b]zero[/b] networking code or external connections. The complete C++ source code is open-source on [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url] so anyone can inspect or compile [i]xinput1_3.dll[/i] themselves.
+[/list]
+
 [size=4][b]Credits[/b][/size]
 Made by sensin or akasensin on GitHub
 [url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]

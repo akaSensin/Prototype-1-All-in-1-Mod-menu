@@ -59,6 +59,11 @@ cmake --build mod_src/build --config Release
   - **Steam:** https://store.steampowered.com/app/10150/Prototype/
   - **Source Repository:** https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu
 
+## Antivirus / VirusTotal False Positive Note
+
+- Because `xinput1_3.dll` is an unsigned 32-bit DLL proxy that uses `MinHook` for in-process Direct3D 9 / DirectInput8 / engine hooking, `GetAsyncKeyState` for hotkeys (`Insert`, `F7`, `F8`), and WIC for `F8` Photo Mode `.png` screenshots, some heuristic antivirus engines (such as Bkav `BScope.TrojanPSW.Salat`) may flag it as a **false positive**.
+- The DLL has **zero** networking imports or internet code. You can inspect every source file in `mod_src/` and compile `xinput1_3.dll` yourself from source using the CMake steps above.
+
 ## Credits
 
 Made by sensin or akasensin on GitHub
