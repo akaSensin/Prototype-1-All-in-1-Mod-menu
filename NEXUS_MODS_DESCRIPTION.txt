@@ -1,0 +1,70 @@
+[size=5][b]Prototype (2009) Mod Menu + Live TimeCycle Editor + Win 8/10/11 FPS Fix[/b][/size]
+
+[b]Overview[/b]
+A lightweight, native x86 in-game Mod Menu and engine fix for [b]Prototype (2009)[/b] ([i]prototypef.exe[/i] / [i]prototypeenginef.dll[/i]). Built as a clean [b]xinput1_3.dll[/b] proxy with an ImGui Direct3D 9 overlay, it is fully compatible with [b]DXVK (d3d9.dll)[/b] and widescreen/FOV patches, and includes a built-in in-process fix for the modern Windows HID low-FPS bug (no Administrator rights required).
+
+Toggle the menu at any time in-game by pressing [b]INSERT[/b].
+
+[size=4][b]Features[/b][/size]
+[list]
+[*][b]God Mode:[/b] Makes Alex invulnerable to incoming damage and immediately refills the HUD health bar without breaking enemy combat or mission triggers.
+[*][b]Unlimited Power:[/b]
+  [list]
+  [*][b]Infinite Critical Mass:[/b] Zero Devastator health cost, full Critical Mass bar maintenance, and no Critical Mass drain.
+  [*][b]Instant Power Charge:[/b] Removes charge-up delay for Whipfist, Hammerfist, Claws, and Groundspike.
+  [*][b]Unlock & Activate All Powers / Upgrades:[/b] One-click unlock, acquisition, application, and activation of all powers and upgrades in-memory.
+  [/list]
+[*][b]Movement & Combat Power:[/b]
+  [list]
+  [*][b]Jump Height Multiplier (1.0x - 100.0x):[/b] Scales Alex's jump height up to extreme skyscraper leaps with a one-click reset.
+  [*][b]Punch / Attack Power (1.0x - 500.0x):[/b] Scales Alex's melee and attack damage cleanly with a one-click reset, without affecting incoming damage.
+  [/list]
+[*][b]World & AI Controls:[/b]
+  [list]
+  [*][b]No Police / Military:[/b] Makes military and police forces treat Alex as an ally, disables suspicion, and clears/disables Strike Teams.
+  [*][b]No Vehicles:[/b] Caps ambient traffic vehicles to zero with clean restore when turned off.
+  [*][b]No NPCs:[/b] Caps ambient pedestrians and infected crowds to zero with clean restore when turned off.
+  [/list]
+[*][b]Remote Car & Tank Control (F7):[/b] Stand near any car or tank (civilian street cars or military tanks/APCs) and press [b]F7[/b] to drive it remotely from outside (W/A/S/D to drive and steer, Shift to boost, Space to brake, F7 to release and exit beside the vehicle) with optional follow camera, max speed, and turn rate sliders.
+[*][b]Unlimited Ammo (Picked-Up Weapons Compatible):[/b] Enables the engine's global infinite clip flag so picked-up rifles, grenade launchers, rocket launchers, and vehicle turrets never run out of ammo.
+[*][b]Time Changer:[/b] Scrub Time of Day (0.00h - 24.00h), freeze/unfreeze the clock, change time speed multiplier, or jump to Dawn / Noon / Sunset / Night.
+[*][b]FOV Changer:[/b] Real-time chase-camera Field of View slider (40 to 120 degrees).
+[*][b]FPS Camera (First-Person Mode):[/b] Stabilized eye-level first-person camera mode with optional player-body hiding, configurable Eye Height, Forward Offset, full FOV compatibility, and instant third-person restore when disabled.
+[*][b]Photo Mode + F8 Clean PNG Screenshots:[/b] Freezes the entire game world mid-action with full free-fly camera control (W/A/S/D, E/Q, Right-Mouse Drag or Arrows, Shift/Ctrl), Game HUD hiding, and full-resolution [b].png[/b] capture saved to [i]Screenshots\[/i] on [b]F8[/b] (without the mod menu overlay).
+[*][b]Bilingual Menu (English / Egyptian Arabic):[/b] Switch between English and Egyptian Arabic directly in the mod menu.
+[*][b]Camera Angle & Framing Controls:[/b] Live pitch and yaw angle offsets, camera distance, max height, and avatar offset (X/Y/Z) adjustments with one-click reset.
+[*][b]Live TimeCycle Editor:[/b]
+  [list]
+  [*][b]Sun & Sky:[/b] Live evaluator override for Sun Disc colour, size, strength; Sun Glow size/strength; Sky, Horizon, Decay colours; and Star strength.
+  [*][b]Reflections & Key Lighting:[/b] Key sunlight colour, Sun Euler angle, [b]Reflection / Specular Intensity[/b], Prop intensity, and Shadow intensity.
+  [*][b]Atmosphere & Ambient:[/b] Fog colour, density, max density, scatter density/distance, Hemisphere Upper/Lower ambient lighting, Clear/Midground colours, and desaturation controls.
+  [*][b]Clouds & Post-FX:[/b] Cloud colours/opacity, Bloom strength/cutoff/power/brightness/contrast/saturation/hue/tint, Tonemap exposure, Screen Colour Grading (brightness/contrast/saturation/hue/tint), and film grain.
+  [*][b]Presets:[/b] Capture current in-game TimeCycle values and save/load custom presets in [i]TimeCyclePresets\[/i].
+  [/list]
+[*][b]Built-In Windows 8 / 10 / 11 Low-FPS HID Fix:[/b] Automatically filters out [i]HID-compliant consumer control device[/i] and vendor-defined HID collections via in-process DirectInput8 and SetupAPI hooks so Prototype no longer stalls at 20-25 FPS. No Device Manager scripts or Admin elevation needed.
+[/list]
+
+[size=4][b]Installation[/b][/size]
+[list=1]
+[*]Download and extract [b]xinput1_3.dll[/b] into your [b]Prototype[/b] root directory (the same folder as [i]prototypef.exe[/i] and [i]prototypeenginef.dll[/i]).
+[*]Do [b]not[/b] remove or overwrite DXVK's [i]d3d9.dll[/i] if you use DXVK — this mod works alongside it.
+[*]Launch [i]prototypef.exe[/i] normally.
+[*]Press [b]INSERT[/b] in-game to open or close the Mod Menu.
+[/list]
+
+[size=4][b]Requirements[/b][/size]
+[list]
+[*]Prototype (2009) PC Retail / Steam ([i]prototypef.exe[/i] + [i]prototypeenginef.dll[/i], 32-bit x86).
+[*]Windows 7 / 8 / 8.1 / 10 / 11 (x86/x64).
+[/list]
+
+[size=4][b]Compatibility[/b][/size]
+[list]
+[*]Compatible with [b]DXVK[/b] ([i]d3d9.dll[/i]) and standard Windows Direct3D 9.
+[*]Compatible with widescreen resolution / higher FOV patches for [i]prototypeenginef.dll[/i].
+[*]All settings and TimeCycle overrides can be saved to [i]PrototypeModMenu.ini[/i].
+[/list]
+
+[size=4][b]Credits[/b][/size]
+Made by sensin or akasensin on GitHub
+[url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]
