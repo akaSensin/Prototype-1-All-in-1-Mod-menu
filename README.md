@@ -69,6 +69,13 @@ cmake --build mod_src/build --config Release
 - This mod is **100% open source** under the **MIT License**.
 - You are free to **fork**, **edit**, **customize**, and redistribute your own builds or improvements on GitHub: https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu
 
+## Known Limitations & Future Updates
+
+- **FPS Camera:** The first-person camera is not perfect because **Prototype (2009)** was never designed with this type of camera in mind. I might try to enhance it and look for better ways to improve it in future updates.
+- **Camera Angle & Framing:** The custom camera angle/framing controls are almost near broken (most people probably won't use them), though I might try to improve them in the future too.
+- **TimeCycle Editor:** The TimeCycle Editor is not that great because it is hard to control (and most people won't use it), though I might look into it in the future as well — or you can check out the open-source code or use AI to help you build your own custom fork of the mod.
+- **Check Back for Updates:** Always feel free to check back on my page every **3 days or a week** if you want — I might update the mods or fix bugs.
+
 ## Credits
 
 Made by sensin or akasensin on GitHub
