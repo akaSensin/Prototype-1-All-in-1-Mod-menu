@@ -1,5 +1,6 @@
 #include "mod_state.h"
 #include "game_offsets.h"
+#include "log.h"
 
 #include <MinHook.h>
 #include <imgui.h>
@@ -1348,39 +1349,213 @@ void TickEnginePerFrame() {
     }
 }
 
+namespace {
+
+// First bytes of every engine function the mod hooks or calls, taken from the verified build
+// (prototypeenginef.dll, PE timestamp 0x49EF9366). Only bytes that are never touched by
+// base relocations are compared, so ASLR / a different load address is fine.
+struct PrologueCheck {
+    const char* name;
+    uintptr_t   rva;
+    uint8_t     len;
+    uint8_t     bytes[5];
+};
+
+const PrologueCheck kPrologues[] = {
+    { "ChargeBehaviourGet", 0x00064570, 5, { 0x8B, 0x54, 0x24, 0x04, 0x8B } },
+    { "ChargeBehaviourSet", 0x000645A0, 5, { 0x83, 0xEC, 0x10, 0x56, 0x57 } },
+    { "ChargeBehaviourUpdate", 0x000646E0, 5, { 0x8B, 0x44, 0x24, 0x04, 0x83 } },
+    { "HealthApplyDamage", 0x002B7920, 5, { 0x83, 0xEC, 0x7C, 0xF6, 0x05 } },
+    { "HealthHandleMessage", 0x002B7DF0, 5, { 0x83, 0xEC, 0x5C, 0x56, 0x8B } },
+    { "CameraRegLua", 0x00331D30, 5, { 0x53, 0x56, 0x57, 0x8B, 0xF1 } },
+    { "OnFootCamUpdateTransform", 0x003391A0, 5, { 0x83, 0xEC, 0x10, 0x56, 0x8B } },
+    { "CamSetViewFromPosAngles", 0x0033A230, 5, { 0x83, 0xEC, 0x40, 0x56, 0x8B } },
+    { "OnFootCamUpdateFOVProj", 0x0033A470, 5, { 0x51, 0x0F, 0x57, 0xDB, 0x53 } },
+    { "OnFootCamUpdate", 0x0033F5B0, 5, { 0x8B, 0x44, 0x24, 0x04, 0xD9 } },
+    { "AiEnableStrikeTeams", 0x003678D0, 5, { 0x8B, 0x44, 0x24, 0x04, 0x8B } },
+    { "AiClearAllStrikeTeams", 0x0037EF50, 5, { 0x83, 0xEC, 0x20, 0x53, 0x55 } },
+    { "SetMaxVehiclesAndPeds", 0x00409EF0, 5, { 0xF3, 0x0F, 0x10, 0x44, 0x24 } },
+    { "ResetMaxVehiclesAndPeds", 0x00409FD0, 4, { 0xF3, 0x0F, 0x10, 0x05 } },
+    { "FeSetHudVisible", 0x004C0820, 5, { 0x56, 0x8B, 0xF1, 0x80, 0x7E } },
+    { "GetLocalPlayerIndex", 0x004DBBA0, 4, { 0x56, 0x33, 0xF6, 0x56 } },
+    { "TodApplyToRenderer", 0x005190D0, 5, { 0x81, 0xEC, 0xE8, 0x00, 0x00 } },
+    { "TodEvaluate", 0x0051CA90, 5, { 0x81, 0xEC, 0x54, 0x01, 0x00 } },
+    { "SkyEval", 0x00542F70, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
+    { "CloudEval", 0x00542FA0, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
+    { "GlobalLightEval", 0x00542FD0, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
+    { "UnlockablesSetFlag", 0x00578FB0, 3, { 0x53, 0x8B, 0x1D } },
+    { "UnlockApply", 0x00579070, 5, { 0x83, 0xEC, 0x20, 0x6A, 0x54 } },
+    { "UnlockSetIsActivated", 0x0057B380, 5, { 0x53, 0x8B, 0x5C, 0x24, 0x08 } },
+    { "GetPlayerGameObject", 0x007CB0B0, 5, { 0x8B, 0x44, 0x24, 0x08, 0x8B } },
+    { "SendGameMessage", 0x007CD230, 5, { 0x56, 0x57, 0x8B, 0x7C, 0x24 } },
+    { "QueryGameMessage", 0x007CD270, 5, { 0x56, 0x57, 0x8B, 0x7C, 0x24 } },
+    { "GameObjectTeleport", 0x007CD2B0, 5, { 0x83, 0xEC, 0x0C, 0x8B, 0x44 } },
+    { "GameObjectTeleportPos", 0x007CD300, 5, { 0x83, 0xEC, 0x0C, 0x56, 0x8B } },
+    { "GameObjectSetVisible", 0x007CD680, 5, { 0x56, 0x8B, 0xF1, 0x6A, 0x07 } },
+    { "GameflowPause", 0x00823670, 3, { 0x6A, 0x00, 0x68 } },
+    { "GameflowUnpause", 0x008236A0, 3, { 0x6A, 0x00, 0x68 } },
+    { "BaseHealthSetHealth", 0x008349E0, 5, { 0xF3, 0x0F, 0x10, 0x44, 0x24 } },
+    { "BaseHealthApplyDamage", 0x00834AD0, 5, { 0x83, 0xEC, 0x14, 0x56, 0x8B } },
+    { "CharacterJumpBegin", 0x0091DF50, 5, { 0x83, 0xEC, 0x30, 0x53, 0x56 } },
+};
+
+constexpr DWORD kExpectedEngineTimestamp   = 0x49EF9366;
+constexpr DWORD kExpectedEngineSizeOfImage = 0x01424000;
+
+// Reads engine memory under SEH so that a protected/packed/unmapped image can never crash the game.
+bool SafeCompareBytes(const uint8_t* addr, const uint8_t* expected, size_t len, uint8_t* actualOut) {
+    __try {
+        for (size_t i = 0; i < len; ++i) actualOut[i] = addr[i];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return std::memcmp(actualOut, expected, len) == 0;
+}
+
+bool SafeReadPeInfo(HMODULE mod, DWORD* timestamp, DWORD* sizeOfImage) {
+    __try {
+        auto* base = reinterpret_cast<const uint8_t*>(mod);
+        if (*reinterpret_cast<const uint16_t*>(base) != 0x5A4D) return false;
+        DWORD e_lfanew = *reinterpret_cast<const DWORD*>(base + 0x3C);
+        const uint8_t* nt = base + e_lfanew;
+        if (*reinterpret_cast<const DWORD*>(nt) != 0x00004550) return false;
+        *timestamp   = *reinterpret_cast<const DWORD*>(nt + 8);
+        *sizeOfImage = *reinterpret_cast<const DWORD*>(nt + 24 + 56);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Returns number of mismatching functions (0 = engine code matches the verified build).
+int VerifyEnginePrologues(uintptr_t base, bool logEach) {
+    int bad = 0;
+    for (const auto& pc : kPrologues) {
+        uint8_t actual[8] = {};
+        bool ok = SafeCompareBytes(reinterpret_cast<const uint8_t*>(base + pc.rva), pc.bytes, pc.len, actual);
+        if (!ok) {
+            ++bad;
+            if (logEach) {
+                char a[32] = {}, e[32] = {};
+                for (int i = 0; i < pc.len; ++i) {
+                    snprintf(a + i * 3, 4, "%02X ", actual[i]);
+                    snprintf(e + i * 3, 4, "%02X ", pc.bytes[i]);
+                }
+                ModLog::Write("  MISMATCH %-26s RVA 0x%08X: found [%s] expected [%s]", pc.name, (unsigned)pc.rva, a, e);
+            }
+        }
+    }
+    return bad;
+}
+
+// Shows a 20 s on-screen toast so the user knows why cheats are unavailable.
+void ReportEngineProblem(const char* msg) {
+    snprintf(g_telemetry.statusMessage, sizeof(g_telemetry.statusMessage), "%s", msg);
+    g_telemetry.toastUntilMs = GetTickCount64() + 20000;
+}
+
+} // namespace
 void InitializeEngineHooks() {
+    if (g_hooksReady) return;
+
     HMODULE hEngine = GetModuleHandleA("prototypeenginef.dll");
-    if (!hEngine) return;
+    if (!hEngine) {
+        ModLog::Write("Engine hooks: prototypeenginef.dll is not loaded - engine features unavailable");
+        ReportEngineProblem("Engine DLL not found - see PrototypeModMenu.log");
+        return;
+    }
     g_engineBase = reinterpret_cast<uintptr_t>(hEngine);
 
-    auto installHook = [](uintptr_t rva, void* detour, void** orig) {
+    // 1) Is this the engine build the offsets were made for?
+    DWORD stamp = 0, imageSize = 0;
+    if (!SafeReadPeInfo(hEngine, &stamp, &imageSize)) {
+        ModLog::Write("Engine hooks: could not read PE header of prototypeenginef.dll - engine features DISABLED");
+        ReportEngineProblem("Unreadable engine DLL - engine features disabled");
+        g_engineBase = 0;
+        return;
+    }
+    ModLog::Write("Engine hooks: engine base=%p PE timestamp=0x%08lX SizeOfImage=0x%08lX (expected 0x%08lX / 0x%08lX)",
+                  static_cast<void*>(hEngine), stamp, imageSize, kExpectedEngineTimestamp, kExpectedEngineSizeOfImage);
+    if (stamp != kExpectedEngineTimestamp || imageSize != kExpectedEngineSizeOfImage) {
+        ModLog::Write("Engine hooks: UNSUPPORTED engine build. This mod's offsets only fit the retail 1.0 prototypeenginef.dll. "
+                      "Engine features are DISABLED to avoid crashing the game (the menu, FPS fix and screenshots still work).");
+        ReportEngineProblem("Unsupported game version - cheats disabled (see log)");
+        g_engineBase = 0;
+        return;
+    }
+
+    // 2) Is the code actually present and unmodified? (A protected / encrypted image can still be
+    //    unpacking when the module first appears, so retry for a while before giving up.)
+    int bad = 0;
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        bad = VerifyEnginePrologues(g_engineBase, false);
+        if (bad == 0) break;
+        if (attempt == 0) ModLog::Write("Engine hooks: %d function(s) do not match yet - waiting for the image to finish unpacking...", bad);
+        Sleep(500);
+    }
+    if (bad != 0) {
+        ModLog::Write("Engine hooks: prototypeenginef.dll code does NOT match the verified build (%d mismatches). Details:", bad);
+        VerifyEnginePrologues(g_engineBase, true);
+        ModLog::Write("Engine hooks: engine features DISABLED to avoid crashing the game.");
+        ReportEngineProblem("Modified game engine - cheats disabled (see log)");
+        g_engineBase = 0;
+        return;
+    }
+    ModLog::Write("Engine hooks: all %d engine functions match the verified build", static_cast<int>(sizeof(kPrologues) / sizeof(kPrologues[0])));
+
+    // 3) Install hooks.
+    int installed = 0, failed = 0;
+    auto installHook = [&](const char* name, uintptr_t rva, void* detour, void** orig) {
         void* target = reinterpret_cast<void*>(g_engineBase + rva);
-        if (MH_CreateHook(target, detour, orig) == MH_OK) {
-            MH_EnableHook(target);
+        MH_STATUS st = MH_CreateHook(target, detour, orig);
+        if (st == MH_OK) st = MH_EnableHook(target);
+        if (st == MH_OK) {
+            ++installed;
+        } else {
+            ++failed;
+            ModLog::Write("  hook FAILED: %-24s RVA 0x%08X -> %s", name, static_cast<unsigned>(rva), MH_StatusToString(st));
         }
     };
+#define INSTALL(NAME, DETOUR, ORIG) \
+    installHook(#NAME, GameOffsets::RVA_##NAME, reinterpret_cast<void*>(&DETOUR), reinterpret_cast<void**>(&ORIG))
 
-    installHook(GameOffsets::RVA_HealthHandleMessage,      reinterpret_cast<void*>(&Hook_HealthHandleMessage),   reinterpret_cast<void**>(&oHealthHandleMessage));
-    installHook(GameOffsets::RVA_HealthApplyDamage,        reinterpret_cast<void*>(&Hook_HealthApplyDamage),     reinterpret_cast<void**>(&oHealthApplyDamage));
-    installHook(GameOffsets::RVA_BaseHealthApplyDamage,    reinterpret_cast<void*>(&Hook_BaseHealthApplyDamage), reinterpret_cast<void**>(&oBaseHealthApplyDmg));
-    installHook(GameOffsets::RVA_CharacterJumpBegin,       reinterpret_cast<void*>(&Hook_CharacterJumpBegin),    reinterpret_cast<void**>(&oCharacterJumpBegin));
-    installHook(GameOffsets::RVA_FeSetHudVisible,          reinterpret_cast<void*>(&Hook_FeSetHudVisible),       reinterpret_cast<void**>(&oFeSetHudVisible));
-    installHook(GameOffsets::RVA_ChargeBehaviourGet,       reinterpret_cast<void*>(&Hook_ChargeBehaviourGet),    reinterpret_cast<void**>(&oChargeBehaviourGet));
-    installHook(GameOffsets::RVA_ChargeBehaviourSet,       reinterpret_cast<void*>(&Hook_ChargeBehaviourSet),    reinterpret_cast<void**>(&oChargeBehaviourSet));
-    installHook(GameOffsets::RVA_ChargeBehaviourUpdate,    reinterpret_cast<void*>(&Hook_ChargeBehaviourUpd),    reinterpret_cast<void**>(&oChargeBehaviourUpd));
-    installHook(GameOffsets::RVA_CameraRegLua,             reinterpret_cast<void*>(&Hook_CameraRegLua),          reinterpret_cast<void**>(&oCameraRegLua));
-    installHook(GameOffsets::RVA_OnFootCamUpdate,          reinterpret_cast<void*>(&Hook_OnFootUpdate),          reinterpret_cast<void**>(&oOnFootUpdate));
-    installHook(GameOffsets::RVA_CamSetViewFromPosAngles,  reinterpret_cast<void*>(&Hook_CamSetViewFromPosAngles),reinterpret_cast<void**>(&oCamSetViewPosAngles));
-    installHook(GameOffsets::RVA_OnFootCamUpdateFOVProj,   reinterpret_cast<void*>(&Hook_OnFootUpdateFOVProj),   reinterpret_cast<void**>(&oOnFootUpdateFOVProj));
-    installHook(GameOffsets::RVA_OnFootCamUpdateTransform, reinterpret_cast<void*>(&Hook_OnFootUpdateTransform), reinterpret_cast<void**>(&oOnFootUpdateTrans));
-    installHook(GameOffsets::RVA_SkyEval,                  reinterpret_cast<void*>(&Hook_SkyEval),               reinterpret_cast<void**>(&oSkyEval));
-    installHook(GameOffsets::RVA_CloudEval,                reinterpret_cast<void*>(&Hook_CloudEval),             reinterpret_cast<void**>(&oCloudEval));
-    installHook(GameOffsets::RVA_GlobalLightEval,          reinterpret_cast<void*>(&Hook_GlobalLightEval),       reinterpret_cast<void**>(&oGlobalLightEval));
-    installHook(GameOffsets::RVA_TodEvaluate,              reinterpret_cast<void*>(&Hook_TodEvaluate),           reinterpret_cast<void**>(&oTodEvaluate));
-    installHook(GameOffsets::RVA_TodApplyToRenderer,       reinterpret_cast<void*>(&Hook_TodApplyToRenderer),    reinterpret_cast<void**>(&oTodApplyToRenderer));
+    INSTALL(HealthHandleMessage,      Hook_HealthHandleMessage,    oHealthHandleMessage);
+    INSTALL(HealthApplyDamage,        Hook_HealthApplyDamage,      oHealthApplyDamage);
+    INSTALL(BaseHealthApplyDamage,    Hook_BaseHealthApplyDamage,  oBaseHealthApplyDmg);
+    INSTALL(CharacterJumpBegin,       Hook_CharacterJumpBegin,     oCharacterJumpBegin);
+    INSTALL(FeSetHudVisible,          Hook_FeSetHudVisible,        oFeSetHudVisible);
+    INSTALL(ChargeBehaviourGet,       Hook_ChargeBehaviourGet,     oChargeBehaviourGet);
+    INSTALL(ChargeBehaviourSet,       Hook_ChargeBehaviourSet,     oChargeBehaviourSet);
+    INSTALL(ChargeBehaviourUpdate,    Hook_ChargeBehaviourUpd,     oChargeBehaviourUpd);
+    INSTALL(CameraRegLua,             Hook_CameraRegLua,           oCameraRegLua);
+    INSTALL(OnFootCamUpdate,          Hook_OnFootUpdate,           oOnFootUpdate);
+    INSTALL(CamSetViewFromPosAngles,  Hook_CamSetViewFromPosAngles,oCamSetViewPosAngles);
+    INSTALL(OnFootCamUpdateFOVProj,   Hook_OnFootUpdateFOVProj,    oOnFootUpdateFOVProj);
+    INSTALL(OnFootCamUpdateTransform, Hook_OnFootUpdateTransform,  oOnFootUpdateTrans);
+    INSTALL(SkyEval,                  Hook_SkyEval,                oSkyEval);
+    INSTALL(CloudEval,                Hook_CloudEval,              oCloudEval);
+    INSTALL(GlobalLightEval,          Hook_GlobalLightEval,        oGlobalLightEval);
+    INSTALL(TodEvaluate,              Hook_TodEvaluate,            oTodEvaluate);
+    INSTALL(TodApplyToRenderer,       Hook_TodApplyToRenderer,     oTodApplyToRenderer);
+#undef INSTALL
+
+    ModLog::Write("Engine hooks: %d installed, %d failed", installed, failed);
+    if (failed != 0) {
+        // A partially hooked engine is more dangerous than none: roll everything back.
+        ModLog::Write("Engine hooks: some hooks failed - rolling back all engine hooks for safety");
+        for (const auto& pc : kPrologues) {
+            void* t = reinterpret_cast<void*>(g_engineBase + pc.rva);
+            MH_DisableHook(t);
+            MH_RemoveHook(t);
+        }
+        ReportEngineProblem("Engine hooks failed - cheats disabled (see log)");
+        g_engineBase = 0;
+        return;
+    }
 
     g_hooksReady = true;
     g_telemetry.engineAttached = true;
+    ModLog::Write("Engine hooks: READY");
 }
 
 } // namespace ModRuntime

@@ -1,4 +1,4 @@
-# Prototype (2009) Mod Menu & Windows 8/10/11 Low-FPS Fix
+﻿# Prototype (2009) Mod Menu & Windows 8/10/11 Low-FPS Fix
 
 Native x86 in-game mod menu (`xinput1_3.dll` proxy + ImGui DX9 overlay) for **Prototype (2009)** (`prototypef.exe` / `prototypeenginef.dll`), built to work seamlessly alongside **DXVK** (`d3d9.dll`) and existing widescreen/FOV patches.
 
@@ -33,7 +33,7 @@ Native x86 in-game mod menu (`xinput1_3.dll` proxy + ImGui DX9 overlay) for **Pr
 - **Built-in Windows 8 / 10 / 11 Low-FPS HID Fix:**
   - Prototype's Titanium engine enumerates and polls every DirectInput / HID collection (including `HID-compliant consumer control device` and vendor-defined collections), which stalls modern Windows systems around 20-25 FPS.
   - The mod filters out offending consumer-control and vendor-defined HID collections in-process via `IDirectInput8A::EnumDevices` and `SetupAPI` hooks with no Administrator rights required.
-  - The external `_Fix` script folder remains untouched as an optional fallback.
+  - You do **not** need the external `_Fix` script folder when using this mod - the fix is built in.
 
 ## Installation
 
@@ -41,6 +41,38 @@ Native x86 in-game mod menu (`xinput1_3.dll` proxy + ImGui DX9 overlay) for **Pr
 2. Leave your existing DXVK `d3d9.dll` untouched; the mod hooks Direct3D 9 through `xinput1_3.dll` and forwards all XInput calls to Windows `System32\xinput1_3.dll`.
 3. Launch `prototypef.exe`.
 4. Press **`Insert`** in-game to open or close the Mod Menu overlay.
+
+### What you need (and don't need)
+
+- **Required:** only `xinput1_3.dll` (the mod). It creates `PrototypeModMenu.ini` (settings), `PrototypeModMenu.log` (log) and the `Screenshots\` / `TimeCyclePresets\` folders by itself.
+- **Not required:** the `_Fix` folder (HID fix is built in), and the resolution / FOV `prototypeenginef.dll` patches. Those patches are optional extras that change resolution/FOV support; the mod works with the original `prototypeenginef.dll` and with those patched ones (they share the same code, only data differs).
+- **Compatibility:** works on any version of Prototype (2009). If a modified or unrecognized `prototypeenginef.dll` build is detected, the mod safely disables the engine cheats instead of crashing, shows a message on screen, and records the details in the log while keeping the menu, FPS fix, and screenshots working.
+- The game needs 32-bit Direct3D 9 and the DirectX 9 runtime (`d3dx9_*.dll`). The mod forwards controller input to the system `xinput1_3.dll`, falling back to `xinput1_4.dll` / `xinput9_1_0.dll` when the DirectX June 2010 runtime is not installed.
+
+## Log file & troubleshooting
+
+The mod writes **`PrototypeModMenu.log`** next to `xinput1_3.dll` every time the game starts. The previous session is kept as `PrototypeModMenu.previous.log`, so a crash log is not overwritten by the next launch. (If the game folder is read-only, the log is written to `%TEMP%\PrototypeModMenu.log`.)
+
+It records:
+
+- mod version, Windows version (and WINE/Proton if detected), RAM, the game `.exe` / `prototypeenginef.dll` build info and the `d3d9.dll` in use (DXVK / system),
+- every hook that was installed (or failed) and the HID devices that the FPS fix filtered,
+- Direct3D 9 device creation / `Reset` (resolution, windowed, MSAA), menu/ImGui initialisation, a list of every module loaded in the process (to spot conflicting overlays),
+- a `heartbeat` line every 30 s with FPS and the active cheats,
+- **crashes:** access violations and other fatal exceptions are logged with the faulting module + offset, registers and a stack scan, even when the crash is in the game or a driver and not in the mod.
+
+**If the game crashes, please send `PrototypeModMenu.log` (and `PrototypeModMenu.previous.log` if you relaunched).** To check whether the mod is the cause, delete `xinput1_3.dll` - if the crash is still there, it is not the mod.
+
+> `prototypef_d3d9.log` is **not** from this mod - it is written by the DXVK `d3d9.dll`.
+
+## Stability / crash protection
+
+- **No second Direct3D device:** the overlay hooks the device the *game itself* creates (`IDirect3D9::CreateDevice`). A temporary dummy device is only used as a fallback if the game's device was created before the mod loaded.
+- **Engine build verification:** before any engine hook is installed, the PE header and the first bytes of all 35 engine functions the mod uses are compared with the verified build. A mismatch disables the engine features (no blind patching of the wrong code).
+- **All-or-nothing hooks:** if any engine hook fails, all engine hooks are rolled back.
+- **Per-frame firewall:** the mod's per-frame code runs behind an exception guard; after repeated faults it switches itself off and the game keeps running.
+- **Clean exit:** when the process ends, the mod only saves settings and flushes the log (no unsafe teardown while the loader lock is held).
+- **Initialisation is isolated and waits up to 60 s** for slow launchers instead of giving up after 5 s.
 
 ## Building from Source
 
@@ -73,8 +105,8 @@ cmake --build mod_src/build --config Release
 
 - **FPS Camera:** The first-person camera is not perfect because **Prototype (2009)** was never designed with this type of camera in mind. I might try to enhance it and look for better ways to improve it in future updates.
 - **Camera Angle & Framing:** The custom camera angle/framing controls are almost near broken (most people probably won't use them), though I might try to improve them in the future too.
-- **TimeCycle Editor:** The TimeCycle Editor is not that great because it is hard to control (and most people won't use it), though I might look into it in the future as well — or you can check out the open-source code or use AI to help you build your own custom fork of the mod.
-- **Check Back for Updates:** Always feel free to check back on my page every **3 days or a week** if you want — I might update the mods or fix bugs.
+- **TimeCycle Editor:** The TimeCycle Editor is not that great because it is hard to control (and most people won't use it), though I might look into it in the future as well â€” or you can check out the open-source code or use AI to help you build your own custom fork of the mod.
+- **Check Back for Updates:** Always feel free to check back on my page every **3 days or a week** if you want â€” I might update the mods or fix bugs.
 
 ## Credits
 

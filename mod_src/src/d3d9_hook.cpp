@@ -1,4 +1,5 @@
 #include "mod_state.h"
+#include "log.h"
 
 #include <d3d9.h>
 #include <wincodec.h>
@@ -23,12 +24,14 @@ namespace {
 using FnEndScene     = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
 using FnPresent      = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
 using FnReset        = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
+using FnCreateDevice = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 using FnSetCursorPos = BOOL(WINAPI*)(int, int);
 using FnClipCursor   = BOOL(WINAPI*)(const RECT*);
 
 FnEndScene     oEndScene     = nullptr;
 FnPresent      oPresent      = nullptr;
 FnReset        oReset        = nullptr;
+FnCreateDevice oCreateDevice = nullptr;
 FnSetCursorPos oSetCursorPos = nullptr;
 FnClipCursor   oClipCursor   = nullptr;
 WNDPROC        oWndProc      = nullptr;
@@ -38,6 +41,14 @@ IDirect3DDevice9* g_device         = nullptr;
 bool              g_imguiInit      = false;
 bool              g_d3dHooked      = false;
 bool              g_shuttingDown   = false;
+bool              g_imguiFailed    = false;
+bool              g_createDevHooked = false;
+bool              g_cursorHooked   = false;
+volatile LONG     g_modFaults      = 0;
+bool              g_modDisabled    = false;
+ULONGLONG         g_lastHeartbeat  = 0;
+bool              g_firstFrameLogged = false;
+int               g_menuToggleLogs = 0;
 bool              g_cursorWasShown = false;
 
 std::chrono::steady_clock::time_point g_lastFpsTime;
@@ -129,6 +140,7 @@ LRESULT CALLBACK Hook_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     if (msg == WM_KEYDOWN && static_cast<int>(wParam) == ModRuntime::g_config.toggleHotkey) {
         if ((lParam & 0x40000000) == 0) { // ignore key repeat
             ModRuntime::g_config.menuOpen = !ModRuntime::g_config.menuOpen;
+            if (g_menuToggleLogs++ < 10) ModLog::Write("Menu %s", ModRuntime::g_config.menuOpen ? "opened" : "closed");
             if (ModRuntime::g_config.menuOpen) {
                 g_cursorWasShown = (ShowCursor(TRUE) >= 1);
                 if (oClipCursor) oClipCursor(nullptr);
@@ -328,13 +340,18 @@ void CaptureScreenshotPng(IDirect3DDevice9* device) {
 }
 
 void EnsureImGuiInitialized(IDirect3DDevice9* device) {
-    if (g_imguiInit || !device) return;
+    if (g_imguiInit || g_imguiFailed || !device) return;
 
     D3DDEVICE_CREATION_PARAMETERS params = {};
     if (FAILED(device->GetCreationParameters(&params)) || !params.hFocusWindow) return;
 
     g_device = device;
     g_hwnd   = params.hFocusWindow;
+
+    char cls[128] = {};
+    GetClassNameA(g_hwnd, cls, sizeof(cls));
+    ModLog::Write("ImGui init: device=%p hwnd=%p class='%s' unicode=%d", static_cast<void*>(device),
+                  static_cast<void*>(g_hwnd), cls, IsWindowUnicode(g_hwnd) ? 1 : 0);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -345,78 +362,145 @@ void EnsureImGuiInitialized(IDirect3DDevice9* device) {
     LoadFontsWithArabic(io);
     ApplyDarkNeutralTheme();
 
-    ImGui_ImplWin32_Init(g_hwnd);
-    ImGui_ImplDX9_Init(device);
+    if (!ImGui_ImplWin32_Init(g_hwnd)) {
+        ModLog::Write("ERROR: ImGui_ImplWin32_Init failed - overlay disabled");
+        ImGui::DestroyContext();
+        g_imguiFailed = true;
+        return;
+    }
+    if (!ImGui_ImplDX9_Init(device)) {
+        ModLog::Write("ERROR: ImGui_ImplDX9_Init failed - overlay disabled");
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+        g_imguiFailed = true;
+        return;
+    }
 
     oWndProc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrA(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(Hook_WndProc)));
+    if (!oWndProc) {
+        ModLog::Write("WARNING: SetWindowLongPtr (WndProc hook) failed, err=%lu - hotkeys/menu input may not work", GetLastError());
+    }
 
     g_imguiInit = true;
+    ModLog::Write("ImGui initialised OK. Press INSERT in-game to open the menu.");
+}
+
+void LogHeartbeat() {
+    ULONGLONG now = GetTickCount64();
+    if (now - g_lastHeartbeat < 30000) return;
+    g_lastHeartbeat = now;
+    const auto& c = ModRuntime::g_config;
+    const auto& t = ModRuntime::g_telemetry;
+    ModLog::Write("heartbeat: fps=%.0f engine=%d player=%d camera=%d menu=%d | god=%d ammo=%d crit=%d charge=%d jump=%.1f punch=%.1f "
+                  "time=%d fov=%d(%.0f) fpsCam=%d photo=%d remote=%d police=%d veh=%d npc=%d timecycle=%d",
+                  t.currentFps, t.engineAttached, t.playerFound, t.cameraFound, c.menuOpen,
+                  c.godMode, c.unlimitedAmmo, c.unlimitedCriticalMass, c.instantPowerCharge, c.jumpHeightMult, c.punchPowerMult,
+                  c.overrideTimeOfDay, c.overrideFov, c.fovDegrees, c.fpsCamera, c.photoMode, c.remoteVehicleActive,
+                  c.noPolice, c.noVehicles, c.noNpcs, c.timeCycle.enabled);
+}
+
+// All mod work done inside the game's EndScene. Kept separate from the SEH wrapper below.
+void ModEndSceneBody(IDirect3DDevice9* device) {
+    EnsureImGuiInitialized(device);
+    if (!g_firstFrameLogged) {
+        g_firstFrameLogged = true;
+        ModLog::Write("First frame rendered through the EndScene hook");
+    }
+    LogHeartbeat();
+    UpdateFpsCounter();
+    ModRuntime::TickEnginePerFrame();
+
+    // Capture clean PNG screenshot (on F8 or UI button) BEFORE rendering ImGui menu
+    static bool s_prevF8 = false;
+    bool f8Down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+    if ((f8Down && !s_prevF8) || ModRuntime::g_config.captureScreenshotRequest) {
+        ModRuntime::g_config.captureScreenshotRequest = false;
+        CaptureScreenshotPng(device);
+    }
+    s_prevF8 = f8Down;
+
+    bool showToast = (GetTickCount64() < ModRuntime::g_telemetry.toastUntilMs) ||
+                     ModRuntime::g_config.remoteVehicleActive;
+    if (g_imguiInit && (ModRuntime::g_config.menuOpen || showToast)) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.MouseDrawCursor = ModRuntime::g_config.menuOpen;
+
+        ImGui_ImplWin32_NewFrame();
+        ImGui_ImplDX9_NewFrame();
+
+        if (ModRuntime::g_config.menuOpen) {
+            // Fallback sync in case DirectInput exclusive mode / fullscreen swallows Win32 mouse messages
+            POINT pt = {};
+            if (GetCursorPos(&pt) && g_hwnd) {
+                ScreenToClient(g_hwnd, &pt);
+                io.AddMousePosEvent(static_cast<float>(pt.x), static_cast<float>(pt.y));
+            }
+            io.AddMouseButtonEvent(0, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
+            io.AddMouseButtonEvent(1, (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
+        }
+
+        ImGui::NewFrame();
+
+        if (ModRuntime::g_config.menuOpen) {
+            ModRuntime::RenderImGuiOverlay();
+        } else if (showToast) {
+            ImGui::SetNextWindowPos(ImVec2(18.0f, 18.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowBgAlpha(0.75f);
+            ImGuiWindowFlags toastFlags = ImGuiWindowFlags_NoDecoration |
+                                          ImGuiWindowFlags_AlwaysAutoResize |
+                                          ImGuiWindowFlags_NoSavedSettings |
+                                          ImGuiWindowFlags_NoFocusOnAppearing |
+                                          ImGuiWindowFlags_NoNav |
+                                          ImGuiWindowFlags_NoInputs;
+            if (ImGui::Begin("##ProtoToast", nullptr, toastFlags)) {
+                ImGui::TextUnformatted(ModRuntime::g_telemetry.statusMessage);
+            }
+            ImGui::End();
+        }
+
+        ImGui::EndFrame();
+        ImGui::Render();
+        ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+    }
+}
+
+LONG LogEndSceneFault(EXCEPTION_POINTERS* ep) {
+    LONG n = InterlockedIncrement(&g_modFaults);
+    char where[256] = {};
+    ModLog::DescribeAddress(ep->ExceptionRecord->ExceptionAddress, where, sizeof(where));
+    ModLog::Write("ERROR: exception 0x%08lX at %s inside the mod's per-frame code (fault #%ld)",
+                  ep->ExceptionRecord->ExceptionCode, where, n);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+// SEH firewall: a bug in the mod must never be able to crash the game. After repeated faults the
+// mod's per-frame code switches itself off and the game keeps running untouched.
+void SafeModEndScene(IDirect3DDevice9* device) {
+    __try {
+        ModEndSceneBody(device);
+    } __except (LogEndSceneFault(GetExceptionInformation())) {
+        if (g_modFaults >= 3 && !g_modDisabled) {
+            g_modDisabled = true;
+            ModLog::Write("Mod per-frame code DISABLED after repeated faults to keep the game running. Please send this log to the author.");
+        }
+    }
 }
 
 HRESULT STDMETHODCALLTYPE Hook_EndScene(IDirect3DDevice9* device) {
-    if (!g_shuttingDown) {
-        EnsureImGuiInitialized(device);
-        UpdateFpsCounter();
-        ModRuntime::TickEnginePerFrame();
-
-        // Capture clean PNG screenshot (on F8 or UI button) BEFORE rendering ImGui menu
-        static bool s_prevF8 = false;
-        bool f8Down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        if ((f8Down && !s_prevF8) || ModRuntime::g_config.captureScreenshotRequest) {
-            ModRuntime::g_config.captureScreenshotRequest = false;
-            CaptureScreenshotPng(device);
-        }
-        s_prevF8 = f8Down;
-
-        bool showToast = (GetTickCount64() < ModRuntime::g_telemetry.toastUntilMs) ||
-                         ModRuntime::g_config.remoteVehicleActive;
-        if (g_imguiInit && (ModRuntime::g_config.menuOpen || showToast)) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.MouseDrawCursor = ModRuntime::g_config.menuOpen;
-
-            ImGui_ImplWin32_NewFrame();
-            ImGui_ImplDX9_NewFrame();
-
-            if (ModRuntime::g_config.menuOpen) {
-                // Fallback sync in case DirectInput exclusive mode / fullscreen swallows Win32 mouse messages
-                POINT pt = {};
-                if (GetCursorPos(&pt) && g_hwnd) {
-                    ScreenToClient(g_hwnd, &pt);
-                    io.AddMousePosEvent(static_cast<float>(pt.x), static_cast<float>(pt.y));
-                }
-                io.AddMouseButtonEvent(0, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
-                io.AddMouseButtonEvent(1, (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
-            }
-
-            ImGui::NewFrame();
-
-            if (ModRuntime::g_config.menuOpen) {
-                ModRuntime::RenderImGuiOverlay();
-            } else if (showToast) {
-                ImGui::SetNextWindowPos(ImVec2(18.0f, 18.0f), ImGuiCond_Always);
-                ImGui::SetNextWindowBgAlpha(0.75f);
-                ImGuiWindowFlags toastFlags = ImGuiWindowFlags_NoDecoration |
-                                              ImGuiWindowFlags_AlwaysAutoResize |
-                                              ImGuiWindowFlags_NoSavedSettings |
-                                              ImGuiWindowFlags_NoFocusOnAppearing |
-                                              ImGuiWindowFlags_NoNav |
-                                              ImGuiWindowFlags_NoInputs;
-                if (ImGui::Begin("##ProtoToast", nullptr, toastFlags)) {
-                    ImGui::TextUnformatted(ModRuntime::g_telemetry.statusMessage);
-                }
-                ImGui::End();
-            }
-
-            ImGui::EndFrame();
-            ImGui::Render();
-            ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
-        }
+    if (!g_shuttingDown && !g_modDisabled && (g_device == nullptr || device == g_device)) {
+        SafeModEndScene(device);
     }
     return oEndScene(device);
 }
 
 HRESULT STDMETHODCALLTYPE Hook_Reset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* pPresentationParameters) {
+    if (pPresentationParameters) {
+        ModLog::Write("Device Reset: %ux%u windowed=%d fmt=%d msaa=%d", pPresentationParameters->BackBufferWidth,
+                      pPresentationParameters->BackBufferHeight, pPresentationParameters->Windowed,
+                      static_cast<int>(pPresentationParameters->BackBufferFormat),
+                      static_cast<int>(pPresentationParameters->MultiSampleType));
+    }
     if (g_imguiInit) {
         ImGui_ImplDX9_InvalidateDeviceObjects();
     }
@@ -424,12 +508,104 @@ HRESULT STDMETHODCALLTYPE Hook_Reset(IDirect3DDevice9* device, D3DPRESENT_PARAME
     if (SUCCEEDED(hr) && g_imguiInit) {
         ImGui_ImplDX9_CreateDeviceObjects();
     }
+    if (FAILED(hr)) ModLog::Write("Device Reset returned 0x%08lX", static_cast<unsigned long>(hr));
     return hr;
 }
 
-bool InstallD3D9VtableHooks() {
-    if (g_d3dHooked) return true;
+void InstallCursorHooks() {
+    if (g_cursorHooked) return;
+    g_cursorHooked = true;
+    HMODULE hUser32 = GetModuleHandleA("user32.dll");
+    if (!hUser32) return;
+    void* pSetCursorPos = reinterpret_cast<void*>(GetProcAddress(hUser32, "SetCursorPos"));
+    void* pClipCursor   = reinterpret_cast<void*>(GetProcAddress(hUser32, "ClipCursor"));
+    if (pSetCursorPos && MH_CreateHook(pSetCursorPos, reinterpret_cast<void*>(&Hook_SetCursorPos), reinterpret_cast<void**>(&oSetCursorPos)) == MH_OK) {
+        MH_EnableHook(pSetCursorPos);
+    }
+    if (pClipCursor && MH_CreateHook(pClipCursor, reinterpret_cast<void*>(&Hook_ClipCursor), reinterpret_cast<void**>(&oClipCursor)) == MH_OK) {
+        MH_EnableHook(pClipCursor);
+    }
+}
 
+// Hooks Reset + EndScene of the game's REAL device (by vtable address). Runs once.
+void HookDeviceVtable(IDirect3DDevice9* dev, const char* origin) {
+    if (g_d3dHooked || !dev) return;
+    void** vtable = *reinterpret_cast<void***>(dev);
+    if (!vtable) return;
+    // IDirect3DDevice9: Reset = slot 16, Present = slot 17, EndScene = slot 42
+    void* pReset    = vtable[16];
+    void* pEndScene = vtable[42];
+
+    char d1[256] = {}, d2[256] = {};
+    ModLog::DescribeAddress(pReset, d1, sizeof(d1));
+    ModLog::DescribeAddress(pEndScene, d2, sizeof(d2));
+    ModLog::Write("D3D9 (%s): hooking device %p  Reset=%s  EndScene=%s", origin, static_cast<void*>(dev), d1, d2);
+
+    MH_STATUS s1 = MH_CreateHook(pReset, reinterpret_cast<void*>(&Hook_Reset), reinterpret_cast<void**>(&oReset));
+    if (s1 == MH_OK) s1 = MH_EnableHook(pReset);
+    MH_STATUS s2 = MH_CreateHook(pEndScene, reinterpret_cast<void*>(&Hook_EndScene), reinterpret_cast<void**>(&oEndScene));
+    if (s2 == MH_OK) s2 = MH_EnableHook(pEndScene);
+    ModLog::Write("D3D9: Reset hook -> %s, EndScene hook -> %s", MH_StatusToString(s1), MH_StatusToString(s2));
+
+    if (s2 != MH_OK) {
+        ModLog::Write("ERROR: EndScene hook failed - the in-game menu cannot be shown");
+        return;
+    }
+    InstallCursorHooks();
+    g_d3dHooked = true;
+}
+
+// Called by the game itself when it creates its Direct3D device - no second (dummy) device is
+// ever created on this path, so we cannot disturb the game's own device creation / fullscreen mode.
+HRESULT STDMETHODCALLTYPE Hook_CreateDevice(IDirect3D9* self, UINT adapter, D3DDEVTYPE type, HWND focus, DWORD flags,
+                                            D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
+    HRESULT hr = oCreateDevice(self, adapter, type, focus, flags, pp, out);
+    if (pp) {
+        ModLog::Write("Game called IDirect3D9::CreateDevice -> 0x%08lX  (%ux%u windowed=%d backbufferFmt=%d msaa=%d flags=0x%lX)",
+                      static_cast<unsigned long>(hr), pp->BackBufferWidth, pp->BackBufferHeight, pp->Windowed,
+                      static_cast<int>(pp->BackBufferFormat), static_cast<int>(pp->MultiSampleType), flags);
+    }
+    if (SUCCEEDED(hr) && out && *out) {
+        HookDeviceVtable(*out, "game CreateDevice");
+    }
+    return hr;
+}
+
+bool HookCreateDevice() {
+    if (g_createDevHooked) return true;
+
+    HMODULE hD3D9 = GetModuleHandleA("d3d9.dll");
+    if (!hD3D9) return false;
+
+    using FnDirect3DCreate9 = IDirect3D9*(WINAPI*)(UINT);
+    auto pCreate9 = reinterpret_cast<FnDirect3DCreate9>(GetProcAddress(hD3D9, "Direct3DCreate9"));
+    if (!pCreate9) {
+        ModLog::Write("D3D9: Direct3DCreate9 export not found in d3d9.dll");
+        return false;
+    }
+
+    IDirect3D9* d3d = pCreate9(D3D_SDK_VERSION);   // object only - NO device is created
+    if (!d3d) {
+        ModLog::Write("D3D9: Direct3DCreate9 returned null");
+        return false;
+    }
+    void** vtable = *reinterpret_cast<void***>(d3d);
+    void* pCreateDevice = vtable ? vtable[16] : nullptr;   // IDirect3D9::CreateDevice = slot 16
+    d3d->Release();
+    if (!pCreateDevice) return false;
+
+    MH_STATUS st = MH_CreateHook(pCreateDevice, reinterpret_cast<void*>(&Hook_CreateDevice), reinterpret_cast<void**>(&oCreateDevice));
+    if (st == MH_OK) st = MH_EnableHook(pCreateDevice);
+    char desc[256] = {};
+    ModLog::DescribeAddress(pCreateDevice, desc, sizeof(desc));
+    ModLog::Write("D3D9: IDirect3D9::CreateDevice (%s) hook -> %s", desc, MH_StatusToString(st));
+    g_createDevHooked = (st == MH_OK);
+    return g_createDevHooked;
+}
+
+// Fallback for when the game created its device BEFORE we could hook CreateDevice:
+// build a throw-away device purely to read the (shared) vtable addresses.
+bool InstallViaDummyDevice() {
     HMODULE hD3D9 = GetModuleHandleA("d3d9.dll");
     if (!hD3D9) return false;
 
@@ -466,10 +642,11 @@ bool InstallD3D9VtableHooks() {
     IDirect3DDevice9* dummyDev = nullptr;
     HRESULT hr = d3d->CreateDevice(
         D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, dummyHwnd,
-        D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_DISABLE_DRIVER_MANAGEMENT,
+        D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_DISABLE_DRIVER_MANAGEMENT | D3DCREATE_MULTITHREADED,
         &d3dpp, &dummyDev);
 
     if (FAILED(hr) || !dummyDev) {
+        ModLog::Write("D3D9: dummy-device CreateDevice failed: 0x%08lX (will retry)", static_cast<unsigned long>(hr));
         DestroyWindow(dummyHwnd);
         UnregisterClassA(wc.lpszClassName, wc.hInstance);
         d3d->Release();
@@ -477,36 +654,18 @@ bool InstallD3D9VtableHooks() {
     }
 
     void** vtable = *reinterpret_cast<void***>(dummyDev);
-    // IDirect3DDevice9: Reset = slot 16, Present = slot 17, EndScene = slot 42
     void* pReset    = vtable[16];
     void* pEndScene = vtable[42];
+    (void)pReset; (void)pEndScene;
+
+    // Hook by address (shared by all devices of this d3d9 implementation), then discard the dummy.
+    HookDeviceVtable(dummyDev, "dummy device fallback");
 
     dummyDev->Release();
     d3d->Release();
     DestroyWindow(dummyHwnd);
     UnregisterClassA(wc.lpszClassName, wc.hInstance);
-
-    if (MH_CreateHook(pReset, reinterpret_cast<void*>(&Hook_Reset), reinterpret_cast<void**>(&oReset)) == MH_OK) {
-        MH_EnableHook(pReset);
-    }
-    if (MH_CreateHook(pEndScene, reinterpret_cast<void*>(&Hook_EndScene), reinterpret_cast<void**>(&oEndScene)) == MH_OK) {
-        MH_EnableHook(pEndScene);
-    }
-
-    HMODULE hUser32 = GetModuleHandleA("user32.dll");
-    if (hUser32) {
-        void* pSetCursorPos = reinterpret_cast<void*>(GetProcAddress(hUser32, "SetCursorPos"));
-        void* pClipCursor   = reinterpret_cast<void*>(GetProcAddress(hUser32, "ClipCursor"));
-        if (pSetCursorPos && MH_CreateHook(pSetCursorPos, reinterpret_cast<void*>(&Hook_SetCursorPos), reinterpret_cast<void**>(&oSetCursorPos)) == MH_OK) {
-            MH_EnableHook(pSetCursorPos);
-        }
-        if (pClipCursor && MH_CreateHook(pClipCursor, reinterpret_cast<void*>(&Hook_ClipCursor), reinterpret_cast<void**>(&oClipCursor)) == MH_OK) {
-            MH_EnableHook(pClipCursor);
-        }
-    }
-
-    g_d3dHooked = true;
-    return true;
+    return g_d3dHooked;
 }
 
 } // namespace
@@ -514,10 +673,31 @@ bool InstallD3D9VtableHooks() {
 namespace ModRuntime {
 
 void InitializeAll() {
+    ModLog::Write("InitializeAll: begin");
     InitializeEarlyFpsFix();
     InitializeEngineHooks();
-    for (int i = 0; i < 60 && !InstallD3D9VtableHooks(); ++i) {
-        Sleep(100);
+
+    // Preferred path: hook the game's own CreateDevice call. We never create a second device
+    // while the game is still starting up (that can interfere with fullscreen / exclusive mode).
+    bool createHooked = false;
+    for (int i = 0; i < 100 && !createHooked; ++i) {
+        createHooked = HookCreateDevice();
+        if (!createHooked) Sleep(100);
+    }
+
+    // Wait for the game to create its device (up to 20 s).
+    for (int i = 0; i < 200 && !g_d3dHooked; ++i) Sleep(100);
+
+    if (!g_d3dHooked) {
+        ModLog::Write("D3D9: game's CreateDevice was not observed (device probably created before the mod loaded) - using fallback");
+        for (int i = 0; i < 60 && !g_d3dHooked; ++i) {
+            if (InstallViaDummyDevice()) break;
+            Sleep(100);
+        }
+    }
+    ModLog::Write("InitializeAll: done. D3D9 hooked=%d engine hooks ready=%d", g_d3dHooked ? 1 : 0, g_telemetry.engineAttached ? 1 : 0);
+    if (!g_d3dHooked) {
+        ModLog::Write("ERROR: Direct3D 9 could not be hooked - the in-game menu will not appear.");
     }
 }
 

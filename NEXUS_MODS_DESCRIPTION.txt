@@ -47,6 +47,7 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [size=4][b]Installation[/b][/size]
 [list=1]
 [*]Download and extract [b]xinput1_3.dll[/b] into your [b]Prototype[/b] root directory (the same folder as [i]prototypef.exe[/i] and [i]prototypeenginef.dll[/i]).
+[*]You only need [b]xinput1_3.dll[/b] — the mod creates [i]PrototypeModMenu.ini[/i], [i]PrototypeModMenu.log[/i], and the [i]Screenshots\[/i] / [i]TimeCyclePresets\[/i] folders automatically. You do [b]not[/b] need the external [i]_Fix[/i] folder or any patched [i]prototypeenginef.dll[/i].
 [*]Do [b]not[/b] remove or overwrite DXVK's [i]d3d9.dll[/i] if you use DXVK — this mod works alongside it.
 [*]Launch [i]prototypef.exe[/i] normally.
 [*]Press [b]INSERT[/b] in-game to open or close the Mod Menu.
@@ -54,15 +55,25 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 
 [size=4][b]Requirements[/b][/size]
 [list]
-[*]Prototype (2009) PC Retail / Steam ([i]prototypef.exe[/i] + [i]prototypeenginef.dll[/i], 32-bit x86).
+[*]Prototype (2009) PC — works on any version ([i]prototypef.exe[/i] + [i]prototypeenginef.dll[/i], 32-bit x86).
 [*]Windows 7 / 8 / 8.1 / 10 / 11 (x86/x64).
+[*]32-bit DirectX 9 runtime ([i]d3dx9_*.dll[/i]). Controller forwarding automatically falls back to [i]xinput1_4.dll[/i] or [i]xinput9_1_0.dll[/i] if [i]System32\xinput1_3.dll[/i] is not present.
 [/list]
 
-[size=4][b]Compatibility[/b][/size]
+[size=4][b]Compatibility & Stability[/b][/size]
 [list]
 [*]Compatible with [b]DXVK[/b] ([i]d3d9.dll[/i]) and standard Windows Direct3D 9.
-[*]Compatible with widescreen resolution / higher FOV patches for [i]prototypeenginef.dll[/i].
+[*]Compatible with widescreen resolution / higher FOV patches for [i]prototypeenginef.dll[/i] (optional extras, not required).
+[*]Hooks the game's own Direct3D 9 device directly (no conflicting second device) and wraps per-frame mod logic in an exception guard so the game keeps running even if a fault occurs.
+[*]Verifies engine functions before hooking; if an unrecognized or modified engine build is detected, cheats are safely disabled instead of crashing while the menu, FPS fix, and screenshots continue working.
 [*]All settings and TimeCycle overrides can be saved to [i]PrototypeModMenu.ini[/i].
+[/list]
+
+[size=4][b]Log File & Troubleshooting[/b][/size]
+[list]
+[*]The mod creates [b]PrototypeModMenu.log[/b] next to [i]xinput1_3.dll[/i] on every launch (and keeps the previous run as [i]PrototypeModMenu.previous.log[/i]). If the game folder is read-only, it writes to [i]%TEMP%\PrototypeModMenu.log[/i].
+[*]If you ever experience a crash, please share [b]PrototypeModMenu.log[/b] (and [i]PrototypeModMenu.previous.log[/i] if you relaunched). It records environment details, hooked modules, and crash stack/register info.
+[*]Note: [i]prototypef_d3d9.log[/i] is [b]not[/b] created by this mod — it comes from DXVK's [i]d3d9.dll[/i].
 [/list]
 
 [size=4][b]Legal Disclaimer & Official Purchase Links[/b][/size]
@@ -122,9 +133,10 @@ Made by sensin or akasensin on GitHub
 
 [size=4][b]التركيب[/b][/size]
 [list=1]
-[*]حط ملف [b]xinput1_3.dll[/b] في مجلد اللعبة الرئيسي جنب [i]prototypef.exe[/i].
+[*]حط ملف [b]xinput1_3.dll[/b] في مجلد اللعبة الرئيسي جنب [i]prototypef.exe[/i]. مش محتاج تحط مجلد [i]_Fix[/i] أو أي ملفات [i]prototypeenginef.dll[/i] معدلة — المود شغال على أي نسخة من اللعبة.
 [*]متشيلش ملف [i]d3d9.dll[/i] لو بتستخدم DXVK — المود شغال معاه عادي.
 [*]افتح اللعبة واضغط [b]INSERT[/b] عشان تفتح المنيو.
+[*]لو حصل معاك أي كراش، ابعتلي ملف [b]PrototypeModMenu.log[/b] اللي بيتعمل تلقائي جنب المود (وملف [i]prototypef_d3d9.log[/i] ده بتاع DXVK مش بتاع المود).
 [/list]
 
 [size=4][b]عيوب معروفة وتحديثات جاية[/b][/size]

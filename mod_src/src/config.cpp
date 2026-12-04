@@ -1,4 +1,5 @@
 #include "mod_state.h"
+#include "log.h"
 
 #include <cstdio>
 #include <cstring>
@@ -239,8 +240,10 @@ void LoadConfig() {
     std::string ini = GetIniPath();
     const char* p = ini.c_str();
     if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) {
+        ModLog::Write("Config: %s not found - using defaults (it is created on first save / exit)", p);
         return;
     }
+    ModLog::Write("Config: loading %s", p);
 
     g_config.godMode               = ReadBool("Player", "GodMode", g_config.godMode, p);
     g_config.unlimitedCriticalMass = ReadBool("Player", "UnlimitedCriticalMass", g_config.unlimitedCriticalMass, p);

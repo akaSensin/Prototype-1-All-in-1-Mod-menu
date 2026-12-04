@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "mod_state.h"
+#include "log.h"
 
 namespace {
 HMODULE g_realXInput = nullptr;
@@ -34,14 +35,31 @@ FnOrd103          pOrd103    = nullptr;
 void EnsureRealXInputLoaded() {
     if (g_realXInput) return;
 
-    wchar_t sysPath[MAX_PATH] = {};
-    UINT len = GetSystemDirectoryW(sysPath, MAX_PATH);
-    if (len == 0 || len + 16 >= MAX_PATH) return;
-    wcscat_s(sysPath, L"\\xinput1_3.dll");
+    wchar_t sysDir[MAX_PATH] = {};
+    UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+    if (len == 0 || len + 24 >= MAX_PATH) {
+        ModLog::Write("XInput: GetSystemDirectoryW failed (err=%lu)", GetLastError());
+        return;
+    }
 
-    g_realXInput = LoadLibraryW(sysPath);
-    if (!g_realXInput) return;
-
+    // Windows 8+ no longer ships xinput1_3.dll unless the DirectX June 2010 runtime is installed,
+    // so fall back to the newer XInput versions (same exports 2..8) instead of losing controller support.
+    static const wchar_t* kCandidates[] = { L"\\xinput1_3.dll", L"\\xinput1_4.dll", L"\\xinput9_1_0.dll" };
+    for (const wchar_t* name : kCandidates) {
+        wchar_t full[MAX_PATH] = {};
+        wcscpy_s(full, sysDir);
+        wcscat_s(full, name);
+        g_realXInput = LoadLibraryW(full);
+        if (g_realXInput) {
+            ModLog::Write("XInput: forwarding to %ls", full);
+            break;
+        }
+        ModLog::Write("XInput: could not load %ls (err=%lu)", full, GetLastError());
+    }
+    if (!g_realXInput) {
+        ModLog::Write("XInput: no system XInput DLL available - controller input disabled (game still runs)");
+        return;
+    }
     pGetState  = reinterpret_cast<FnXInputGetState>(GetProcAddress(g_realXInput, MAKEINTRESOURCEA(2)));
     pSetState  = reinterpret_cast<FnXInputSetState>(GetProcAddress(g_realXInput, MAKEINTRESOURCEA(3)));
     pGetCaps   = reinterpret_cast<FnXInputGetCaps>(GetProcAddress(g_realXInput, MAKEINTRESOURCEA(4)));
@@ -55,18 +73,36 @@ void EnsureRealXInputLoaded() {
     pOrd103    = reinterpret_cast<FnOrd103>(GetProcAddress(g_realXInput, MAKEINTRESOURCEA(103)));
 }
 
+// Isolated in its own function: a crash in mod initialisation must never take the game down with it.
+bool SafeInitializeAll() {
+    __try {
+        ModRuntime::InitializeAll();
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ModLog::Write("FATAL: exception 0x%08lX during mod initialisation - mod disabled for this session", GetExceptionCode());
+        return false;
+    }
+}
+
 DWORD WINAPI ModInitThread(LPVOID) {
-    // Wait briefly until prototypeenginef.dll and d3d9.dll are mapped
-    for (int i = 0; i < 200; ++i) {
+    ModLog::Write("Init thread started, waiting for prototypeenginef.dll and d3d9.dll ...");
+    // Wait (up to 60 s) until the engine and Direct3D 9 are mapped. Slow launchers / repacks can take a while.
+    bool ready = false;
+    for (int i = 0; i < 2400; ++i) {
         if (GetModuleHandleA("prototypeenginef.dll") && GetModuleHandleA("d3d9.dll")) {
+            ready = true;
             break;
         }
         Sleep(25);
     }
-    ModRuntime::InitializeAll();
+    ModLog::Write(ready ? "Engine and d3d9.dll are loaded" :
+                          "WARNING: timed out waiting for prototypeenginef.dll / d3d9.dll - continuing anyway");
+    ModLog::LogEnvironment();
+    SafeInitializeAll();
+    ModLog::LogLoadedModules();
+    ModLog::Write("Init thread finished");
     return 0;
-}
-} // namespace
+}} // namespace
 
 extern "C" {
 DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, void* pState) {
@@ -125,15 +161,30 @@ DWORD WINAPI Proxy_XInputOrd103(DWORD dwUserIndex) {
 }
 } // extern "C"
 
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
         ModRuntime::SetModuleHandle(hModule);
+        ModLog::Init(hModule);
+        ModLog::InstallCrashHandlers();
         EnsureRealXInputLoaded();
         // Install early API/FPS hooks before prototypeenginef.dll enumerates HID devices
         ModRuntime::InitializeEarlyFpsFix();
         g_initThread = CreateThread(nullptr, 0, ModInitThread, nullptr, 0, nullptr);
+        if (!g_initThread) {
+            ModLog::Write("ERROR: CreateThread for init failed (err=%lu)", GetLastError());
+        }
     } else if (reason == DLL_PROCESS_DETACH) {
+        if (reserved != nullptr) {
+            // Process is terminating: other threads are already gone and the loader lock is held.
+            // Tearing down ImGui / D3D / hooks here is unsafe (this was a possible crash-on-exit),
+            // so only persist settings and flush the log.
+            ModLog::Write("Process terminating - saving settings and exiting cleanly");
+            ModRuntime::SaveConfig();
+            ModLog::Shutdown();
+            return TRUE;
+        }
+        ModLog::Write("DLL unloaded by FreeLibrary - shutting down");
         ModRuntime::ShutdownAll();
         if (g_initThread) {
             CloseHandle(g_initThread);
@@ -143,6 +194,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             FreeLibrary(g_realXInput);
             g_realXInput = nullptr;
         }
+        ModLog::Shutdown();
     }
     return TRUE;
 }

@@ -37,6 +37,7 @@ target_include_directories(imgui PUBLIC
 
 add_library(xinput1_3 SHARED
     src/xinput_proxy.cpp
+    src/log.cpp
     src/config.cpp
     src/fps_fix.cpp
     src/engine_hooks.cpp

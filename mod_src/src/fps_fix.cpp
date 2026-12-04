@@ -1,4 +1,5 @@
 #include "mod_state.h"
+#include "log.h"
 
 #include <windows.h>
 #include <setupapi.h>
@@ -65,6 +66,9 @@ bool IsFilteredHidText(const std::string& lower) {
     return false;
 }
 
+volatile LONG g_filterLogCount = 0;
+bool ShouldLogFilter() { return InterlockedIncrement(&g_filterLogCount) <= 24; }
+
 struct EnumWrapperCtx {
     LPDIENUMDEVICESCALLBACKA origCb;
     LPVOID origRef;
@@ -81,12 +85,14 @@ BOOL CALLBACK FilteredDIEnumCallback(LPCDIDEVICEINSTANCEA lpddi, LPVOID pvRef) {
         // DI8DEVTYPE_DEVICE = 0x11, remote controls, etc.) that stall polling on Win8/10/11.
         if (devType == DI8DEVTYPE_DEVICE || devType == DI8DEVTYPE_SUPPLEMENTAL) {
             InterlockedIncrement(&ModRuntime::g_telemetry.diFilteredCount);
+            if (ShouldLogFilter()) ModLog::Write("  DirectInput filter: skipped '%s' (devType=0x%02lX)", lpddi->tszProductName, devType);
             return DIENUM_CONTINUE;
         }
         // Also check usage page: Consumer Control (0x0C) or Vendor-Defined (>= 0xFF00)
         if (lpddi->wUsagePage == 0x0C ||
             (ModRuntime::g_config.fpsFixAlsoVendor && lpddi->wUsagePage >= 0xFF00)) {
             InterlockedIncrement(&ModRuntime::g_telemetry.diFilteredCount);
+            if (ShouldLogFilter()) ModLog::Write("  DirectInput filter: skipped '%s' (usagePage=0x%04X)", lpddi->tszProductName, lpddi->wUsagePage);
             return DIENUM_CONTINUE;
         }
     }
@@ -119,6 +125,7 @@ void HookDirectInputVtable(IDirectInput8A* di) {
                       reinterpret_cast<void**>(&oDIEnumDevicesA)) == MH_OK) {
         MH_EnableHook(vtable[4]);
         g_diHooked = true;
+        ModLog::Write("  DirectInput8 EnumDevices hook installed");
     }
 }
 
@@ -170,6 +177,7 @@ BOOL WINAPI Hook_SetupDiEnumDeviceInterfaces(
                                     reinterpret_cast<PBYTE>(friendly), sizeof(friendly), nullptr)) {
                 if (IsFilteredHidText(ToLowerAscii(friendly))) {
                     InterlockedIncrement(&ModRuntime::g_telemetry.hidFilteredCount);
+                    if (ShouldLogFilter()) ModLog::Write("  HID filter: hiding '%s'", friendly);
                     // Mark interface data invalid / skip by clearing flags; caller checks detail/property next.
                     DeviceInterfaceData->Flags = 0;
                 }
@@ -208,6 +216,7 @@ BOOL WINAPI Hook_SetupDiGetDeviceInterfaceDetailA(
                                 reinterpret_cast<PBYTE>(desc), sizeof(desc), nullptr)) {
             if (IsFilteredHidText(ToLowerAscii(desc))) {
                 InterlockedIncrement(&ModRuntime::g_telemetry.hidFilteredCount);
+                if (ShouldLogFilter()) ModLog::Write("  HID filter: rejecting '%s' at detail query", desc);
                 if (DeviceInterfaceDetailData && DeviceInterfaceDetailDataSize >= sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_A)) {
                     DeviceInterfaceDetailData->DevicePath[0] = '\0';
                 }
@@ -225,20 +234,35 @@ namespace ModRuntime {
 
 void InitializeEarlyFpsFix() {
     if (g_fpsFixHooked) return;
+    g_fpsFixHooked = true;   // set first: never run this twice (DllMain + init thread)
     LoadConfig();
+    ModLog::Write("Config loaded: HID/DirectInput fix %s (also vendor devices: %s)",
+                  g_config.fpsFixEnabled ? "ENABLED" : "disabled", g_config.fpsFixAlsoVendor ? "yes" : "no");
 
-    if (MH_Initialize() != MH_OK) {
-        // Might already be initialized
+    MH_STATUS init = MH_Initialize();
+    if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED) {
+        ModLog::Write("ERROR: MH_Initialize failed: %s - hooks (FPS fix, overlay, cheats) will be unavailable", MH_StatusToString(init));
+        return;
     }
 
+    auto hookApi = [](const char* label, void* target, void* detour, void** orig) {
+        if (!target) {
+            ModLog::Write("  FPS-fix hook skipped (function not found): %s", label);
+            return;
+        }
+        MH_STATUS st = MH_CreateHook(target, detour, orig);
+        if (st == MH_OK) st = MH_EnableHook(target);
+        ModLog::Write("  FPS-fix hook %-34s %s", label, st == MH_OK ? "OK" : MH_StatusToString(st));
+    };
+
+    // NOTE: these modules are already loaded in every normal Windows process, so GetModuleHandle
+    // succeeds and we never call LoadLibrary while holding the loader lock unless truly necessary.
     HMODULE hOle32 = GetModuleHandleA("ole32.dll");
     if (!hOle32) hOle32 = LoadLibraryA("ole32.dll");
     if (hOle32) {
-        void* pCoCreate = reinterpret_cast<void*>(GetProcAddress(hOle32, "CoCreateInstance"));
-        if (pCoCreate && MH_CreateHook(pCoCreate, reinterpret_cast<void*>(&Hook_CoCreateInstance),
-                                       reinterpret_cast<void**>(&oCoCreateInstance)) == MH_OK) {
-            MH_EnableHook(pCoCreate);
-        }
+        hookApi("ole32!CoCreateInstance",
+                reinterpret_cast<void*>(GetProcAddress(hOle32, "CoCreateInstance")),
+                reinterpret_cast<void*>(&Hook_CoCreateInstance), reinterpret_cast<void**>(&oCoCreateInstance));
     }
 
     HMODULE hSetup = GetModuleHandleA("setupapi.dll");
@@ -247,20 +271,15 @@ void InitializeEarlyFpsFix() {
         void* pRegProp = reinterpret_cast<void*>(GetProcAddress(hSetup, "SetupDiGetDeviceRegistryPropertyA"));
         oSetupDiGetRegPropA = reinterpret_cast<FnSetupDiGetRegPropA>(pRegProp);
 
-        void* pEnumIf = reinterpret_cast<void*>(GetProcAddress(hSetup, "SetupDiEnumDeviceInterfaces"));
-        if (pEnumIf && MH_CreateHook(pEnumIf, reinterpret_cast<void*>(&Hook_SetupDiEnumDeviceInterfaces),
-                                     reinterpret_cast<void**>(&oSetupDiEnumDevIf)) == MH_OK) {
-            MH_EnableHook(pEnumIf);
-        }
-
-        void* pGetDet = reinterpret_cast<void*>(GetProcAddress(hSetup, "SetupDiGetDeviceInterfaceDetailA"));
-        if (pGetDet && MH_CreateHook(pGetDet, reinterpret_cast<void*>(&Hook_SetupDiGetDeviceInterfaceDetailA),
-                                     reinterpret_cast<void**>(&oSetupDiGetDetailA)) == MH_OK) {
-            MH_EnableHook(pGetDet);
-        }
+        hookApi("setupapi!SetupDiEnumDeviceInterfaces",
+                reinterpret_cast<void*>(GetProcAddress(hSetup, "SetupDiEnumDeviceInterfaces")),
+                reinterpret_cast<void*>(&Hook_SetupDiEnumDeviceInterfaces), reinterpret_cast<void**>(&oSetupDiEnumDevIf));
+        hookApi("setupapi!SetupDiGetDeviceInterfaceDetailA",
+                reinterpret_cast<void*>(GetProcAddress(hSetup, "SetupDiGetDeviceInterfaceDetailA")),
+                reinterpret_cast<void*>(&Hook_SetupDiGetDeviceInterfaceDetailA), reinterpret_cast<void**>(&oSetupDiGetDetailA));
+    } else {
+        ModLog::Write("  FPS-fix: setupapi.dll unavailable (err=%lu)", GetLastError());
     }
-
-    g_fpsFixHooked = true;
 }
 
 } // namespace ModRuntime
