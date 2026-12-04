@@ -65,6 +65,14 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [*]All settings and TimeCycle overrides can be saved to [i]PrototypeModMenu.ini[/i].
 [/list]
 
+[size=4][b]Legal Disclaimer & Official Purchase Links[/b][/size]
+[list]
+[*]This mod is an independent, fan-made runtime overlay ([i]xinput1_3.dll[/i] proxy) for single-player customization and performance fixes.
+[*]It does [b]not[/b] contain or redistribute any copyrighted game files or binaries, does [b]not[/b] include any reverse-engineered proprietary code, and does [b]not[/b] bypass DRM or copy protection.
+[*]You [b]must own a legitimate, legally purchased copy of Prototype (2009)[/b] to use this mod. Buy the official game on [url=https://store.steampowered.com/app/10150/Prototype/]Steam[/url].
+[*]GitHub Repository: [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu[/url]
+[/list]
+
 [size=4][b]Credits[/b][/size]
 Made by sensin or akasensin on GitHub
 [url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]

@@ -51,6 +51,14 @@ cmake -S mod_src -B mod_src/build -A Win32
 cmake --build mod_src/build --config Release
 ```
 
+## Legal Disclaimer & Official Purchase Links
+
+- This project is an independent, fan-made runtime mod (`xinput1_3.dll` proxy) created for educational and single-player customization purposes.
+- It does **not** contain, distribute, or modify any copyrighted game assets or binaries, does **not** include any reverse-engineered source code from Activision or Radical Entertainment, and does **not** bypass DRM or copy protection.
+- You **must own a legitimate, legally purchased copy of Prototype (2009)** to use this mod. Support the official release:
+  - **Steam:** https://store.steampowered.com/app/10150/Prototype/
+  - **Source Repository:** https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu
+
 ## Credits
 
 Made by sensin or akasensin on GitHub
