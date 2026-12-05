@@ -307,10 +307,13 @@ void LogEnvironment() {
         char p[MAX_PATH] = {};
         GetModuleFileNameA(d3d, p, MAX_PATH);
         LogFileInfo("d3d9.dll", p);
-        bool dxvk = GetProcAddress(d3d, "Direct3DCreate9On12") != nullptr && strstr(p, "System32") == nullptr &&
-                    strstr(p, "system32") == nullptr && strstr(p, "SysWOW64") == nullptr && strstr(p, "syswow64") == nullptr;
-        Write("d3d9.dll source: %s", dxvk ? "game folder wrapper (likely DXVK / dgVoodoo / ReShade)" :
-                                            "Windows system d3d9 or unknown");
+        char lower[MAX_PATH] = {};
+        for (size_t i = 0; i < MAX_PATH && p[i]; ++i) {
+            lower[i] = (p[i] >= 'A' && p[i] <= 'Z') ? static_cast<char>(p[i] + ('a' - 'A')) : p[i];
+        }
+        bool isSystemD3D = strstr(lower, "\\system32\\") != nullptr || strstr(lower, "\\syswow64\\") != nullptr;
+        Write("d3d9.dll source: %s", isSystemD3D ? "Windows system d3d9" :
+                                                   "game folder / injected wrapper (likely DXVK / dgVoodoo / ReShade)");
     } else {
         Write("d3d9.dll is NOT loaded yet");
     }

@@ -1474,34 +1474,32 @@ void InitializeEngineHooks() {
         g_engineBase = 0;
         return;
     }
-    ModLog::Write("Engine hooks: engine base=%p PE timestamp=0x%08lX SizeOfImage=0x%08lX (expected 0x%08lX / 0x%08lX)",
+    ModLog::Write("Engine hooks: engine base=%p PE timestamp=0x%08lX SizeOfImage=0x%08lX (reference 0x%08lX / 0x%08lX)",
                   static_cast<void*>(hEngine), stamp, imageSize, kExpectedEngineTimestamp, kExpectedEngineSizeOfImage);
     if (stamp != kExpectedEngineTimestamp || imageSize != kExpectedEngineSizeOfImage) {
-        ModLog::Write("Engine hooks: UNSUPPORTED engine build. This mod's offsets only fit the retail 1.0 prototypeenginef.dll. "
-                      "Engine features are DISABLED to avoid crashing the game (the menu, FPS fix and screenshots still work).");
-        ReportEngineProblem("Unsupported game version - cheats disabled (see log)");
-        g_engineBase = 0;
-        return;
+        ModLog::Write("Engine hooks: PE header differs from reference retail 1.0 build - verifying function prologues anyway...");
     }
 
-    // 2) Is the code actually present and unmodified? (A protected / encrypted image can still be
-    //    unpacking when the module first appears, so retry for a while before giving up.)
+    // 2) Is the code actually present and matching? (A protected / encrypted image can still be
+    //    unpacking when the module first appears, so retry if nothing matches yet.)
+    constexpr int kTotalPrologues = static_cast<int>(sizeof(kPrologues) / sizeof(kPrologues[0]));
     int bad = 0;
     for (int attempt = 0; attempt < 40; ++attempt) {
         bad = VerifyEnginePrologues(g_engineBase, false);
         if (bad == 0) break;
+        if (bad < kTotalPrologues) break; // Code is readable and partially matches -> different/patched build, no need to wait
         if (attempt == 0) ModLog::Write("Engine hooks: %d function(s) do not match yet - waiting for the image to finish unpacking...", bad);
         Sleep(500);
     }
     if (bad != 0) {
-        ModLog::Write("Engine hooks: prototypeenginef.dll code does NOT match the verified build (%d mismatches). Details:", bad);
+        ModLog::Write("Engine hooks: prototypeenginef.dll code does NOT match (%d/%d mismatches). Details:", bad, kTotalPrologues);
         VerifyEnginePrologues(g_engineBase, true);
-        ModLog::Write("Engine hooks: engine features DISABLED to avoid crashing the game.");
+        ModLog::Write("Engine hooks: engine features DISABLED to avoid crashing the game (the menu, FPS fix and screenshots still work).");
         ReportEngineProblem("Modified game engine - cheats disabled (see log)");
         g_engineBase = 0;
         return;
     }
-    ModLog::Write("Engine hooks: all %d engine functions match the verified build", static_cast<int>(sizeof(kPrologues) / sizeof(kPrologues[0])));
+    ModLog::Write("Engine hooks: all %d engine functions match the verified build", kTotalPrologues);
 
     // 3) Install hooks.
     int installed = 0, failed = 0;
