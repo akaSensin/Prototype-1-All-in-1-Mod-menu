@@ -1,7 +1,9 @@
 #include "mod_state.h"
 #include "log.h"
 
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 
@@ -51,6 +53,64 @@ bool ReadBool(const char* section, const char* key, bool def, const char* path) 
 
 int ReadInt(const char* section, const char* key, int def, const char* path) {
     return static_cast<int>(GetPrivateProfileIntA(section, key, def, path));
+}
+
+int ParseHotkeyString(const char* raw, int def) {
+    if (!raw || !*raw) return def;
+    while (*raw == ' ' || *raw == '\t') ++raw;
+    if (!*raw) return def;
+
+    char upper[64] = {};
+    size_t n = 0;
+    while (raw[n] && raw[n] != ' ' && raw[n] != '\t' && n + 1 < sizeof(upper)) {
+        upper[n] = static_cast<char>(toupper(static_cast<unsigned char>(raw[n])));
+        ++n;
+    }
+    upper[n] = '\0';
+
+    if (upper[0] == 'F' && std::isdigit(static_cast<unsigned char>(upper[1]))) {
+        int fn = std::atoi(upper + 1);
+        if (fn >= 1 && fn <= 24) return VK_F1 + (fn - 1);
+    }
+    if (std::strncmp(upper, "NUMPAD", 6) == 0 && std::isdigit(static_cast<unsigned char>(upper[6])) && upper[7] == '\0') {
+        return VK_NUMPAD0 + (upper[6] - '0');
+    }
+    if (n == 1 && ((upper[0] >= 'A' && upper[0] <= 'Z') || (upper[0] >= '0' && upper[0] <= '9'))) {
+        return static_cast<int>(static_cast<unsigned char>(upper[0]));
+    }
+    struct NamedKey { const char* name; int vk; };
+    static constexpr NamedKey kNamed[] = {
+        { "INSERT", VK_INSERT }, { "INS", VK_INSERT },
+        { "DELETE", VK_DELETE }, { "DEL", VK_DELETE },
+        { "HOME", VK_HOME },     { "END", VK_END },
+        { "PAGEUP", VK_PRIOR },  { "PGUP", VK_PRIOR }, { "PRIOR", VK_PRIOR },
+        { "PAGEDOWN", VK_NEXT }, { "PGDN", VK_NEXT },  { "NEXT", VK_NEXT },
+        { "TAB", VK_TAB },       { "SPACE", VK_SPACE },
+        { "BACKSPACE", VK_BACK },{ "ENTER", VK_RETURN }, { "RETURN", VK_RETURN },
+        { "PAUSE", VK_PAUSE },   { "SCROLL", VK_SCROLL }, { "CAPSLOCK", VK_CAPITAL },
+        { "UP", VK_UP },         { "DOWN", VK_DOWN },
+        { "LEFT", VK_LEFT },     { "RIGHT", VK_RIGHT },
+        { "MULTIPLY", VK_MULTIPLY }, { "ADD", VK_ADD },
+        { "SUBTRACT", VK_SUBTRACT }, { "DIVIDE", VK_DIVIDE },
+    };
+    for (const auto& nk : kNamed) {
+        if (std::strcmp(upper, nk.name) == 0) return nk.vk;
+    }
+
+    char* endPtr = nullptr;
+    long val = std::strtol(upper, &endPtr, 0);
+    if (endPtr != upper && *endPtr == '\0' && val >= 8 && val <= 254) {
+        return static_cast<int>(val);
+    }
+    return def;
+}
+
+int ReadHotkey(const char* section, const char* key, int def, const char* path) {
+    char buf[64] = {};
+    char defBuf[32] = {};
+    snprintf(defBuf, sizeof(defBuf), "%d", def);
+    GetPrivateProfileStringA(section, key, defBuf, buf, sizeof(buf), path);
+    return ParseHotkeyString(buf, def);
 }
 
 void SaveVec(const char* section, const char* prefix, const float* v, int count, const char* path) {
@@ -264,6 +324,7 @@ void LoadConfig() {
     g_config.fpsEyeHeight          = ReadFloat("Camera", "FpsEyeHeight", g_config.fpsEyeHeight, p);
     g_config.fpsForwardOffset      = ReadFloat("Camera", "FpsForwardOffset", g_config.fpsForwardOffset, p);
     g_config.photoHideGameHud      = ReadBool("Camera", "PhotoHideGameHud", g_config.photoHideGameHud, p);
+    g_config.photoModeHotkey       = ReadHotkey("Camera", "PhotoModeHotkey", g_config.photoModeHotkey, p);
     g_config.noPolice              = ReadBool("World", "NoPolice", g_config.noPolice, p);
     g_config.noVehicles            = ReadBool("World", "NoVehicles", g_config.noVehicles, p);
     g_config.noNpcs                = ReadBool("World", "NoNPCs", g_config.noNpcs, p);
@@ -310,6 +371,7 @@ void SaveConfig() {
     WriteFloat("Camera", "FpsEyeHeight", g_config.fpsEyeHeight, p);
     WriteFloat("Camera", "FpsForwardOffset", g_config.fpsForwardOffset, p);
     WriteBool("Camera", "PhotoHideGameHud", g_config.photoHideGameHud, p);
+    WriteInt("Camera", "PhotoModeHotkey", g_config.photoModeHotkey, p);
     WriteBool("World", "NoPolice", g_config.noPolice, p);
     WriteBool("World", "NoVehicles", g_config.noVehicles, p);
     WriteBool("World", "NoNPCs", g_config.noNpcs, p);
@@ -331,6 +393,51 @@ void SaveConfig() {
     WriteInt("UI", "Language", g_config.language, p);
 
     SaveTimeCycleSection(g_config.timeCycle, p);
+}
+
+void FormatVirtualKeyName(int vk, char* buf, size_t cap) {
+    if (!buf || cap == 0) return;
+    if (vk >= VK_F1 && vk <= VK_F24) {
+        snprintf(buf, cap, "F%d", (vk - VK_F1) + 1);
+        return;
+    }
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
+        snprintf(buf, cap, "%c", static_cast<char>(vk));
+        return;
+    }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+        snprintf(buf, cap, "Numpad %d", vk - VK_NUMPAD0);
+        return;
+    }
+    switch (vk) {
+    case VK_INSERT:   snprintf(buf, cap, "INSERT");   return;
+    case VK_DELETE:   snprintf(buf, cap, "DELETE");   return;
+    case VK_HOME:     snprintf(buf, cap, "HOME");     return;
+    case VK_END:      snprintf(buf, cap, "END");      return;
+    case VK_PRIOR:    snprintf(buf, cap, "PAGE UP");  return;
+    case VK_NEXT:     snprintf(buf, cap, "PAGE DN");  return;
+    case VK_SPACE:    snprintf(buf, cap, "SPACE");    return;
+    case VK_TAB:      snprintf(buf, cap, "TAB");      return;
+    case VK_BACK:     snprintf(buf, cap, "BACKSPACE");return;
+    case VK_RETURN:   snprintf(buf, cap, "ENTER");    return;
+    case VK_PAUSE:    snprintf(buf, cap, "PAUSE");    return;
+    case VK_SNAPSHOT: snprintf(buf, cap, "PRINTSCR"); return;
+    case VK_SCROLL:   snprintf(buf, cap, "SCROLL");   return;
+    case VK_CAPITAL:  snprintf(buf, cap, "CAPSLOCK"); return;
+    case VK_UP:       snprintf(buf, cap, "UP");       return;
+    case VK_DOWN:     snprintf(buf, cap, "DOWN");     return;
+    case VK_LEFT:     snprintf(buf, cap, "LEFT");     return;
+    case VK_RIGHT:    snprintf(buf, cap, "RIGHT");    return;
+    default: break;
+    }
+    UINT scan = MapVirtualKeyA(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
+    if (scan != 0) {
+        LONG lParam = static_cast<LONG>(scan << 16);
+        if (GetKeyNameTextA(lParam, buf, static_cast<int>(cap)) > 0) {
+            return;
+        }
+    }
+    snprintf(buf, cap, "VK_%d", vk);
 }
 
 bool SaveTimeCyclePreset(const char* name) {

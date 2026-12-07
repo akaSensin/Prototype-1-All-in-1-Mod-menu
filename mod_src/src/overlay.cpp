@@ -2,6 +2,7 @@
 #include "arabic_ui.h"
 
 #include <imgui.h>
+#include <shellapi.h>
 #include <cstdio>
 #include <cstring>
 
@@ -23,13 +24,8 @@ void DrawPlayerWeaponsTab() {
 
     DrawSectionHeader(Tr("Survivability & Powers", u8"الصمود والقوى الخارقة"));
     ImGui::Checkbox(Tr("God Mode (Invulnerable + HUD Refill)", u8"وضع الخلود (لا تموت + ملء الشريط)"), &cfg.godMode);
-    ImGui::Checkbox(Tr("Unlimited Critical Mass (Free Devastators)", u8"طاقة قصوى لا نهائية (Devastators مجانا)"), &cfg.unlimitedCriticalMass);
-    ImGui::Checkbox(Tr("Instant Power Charge (Whipfist / Hammerfist / Claws)", u8"شحن فوري للقوى (المخالب / المطرقة / السوط)"), &cfg.instantPowerCharge);
-
-    ImGui::Spacing();
-    if (ImGui::Button(Tr("Unlock & Activate All Powers / Upgrades", u8"فتح وتفعيل كل القوى والترقيات"), ImVec2(-1.0f, 28.0f))) {
-        cfg.unlockAllPowersRequest = true;
-    }
+    ImGui::Checkbox(Tr("Infinite Critical Mass (Free Devastators)", u8"طاقة قصوى لا نهائية (Devastators مجانا)"), &cfg.unlimitedCriticalMass);
+    ImGui::Checkbox(Tr("Instant Charged Attacks (No Hold Delay)", u8"شحن فوري للهجمات القوية (بدون تأخير ضغط)"), &cfg.instantPowerCharge);
 
     DrawSectionHeader(Tr("Movement & Combat Power", u8"قوة الحركة والضرب"));
     ImGui::SliderFloat(Tr("Jump Height Multiplier", u8"مضاعف ارتفاع القفز"), &cfg.jumpHeightMult, 1.0f, 100.0f, "%.1fx");
@@ -86,8 +82,37 @@ void DrawCameraFovTab() {
         ImGui::Text("%s: %.1f deg", Tr("Current Engine FOV", u8"زاوية المحرك الحالية"), tel.currentGameFovDeg);
     }
 
+    char photoKeyName[32] = {};
+    ModRuntime::FormatVirtualKeyName(cfg.photoModeHotkey, photoKeyName, sizeof(photoKeyName));
+
     DrawSectionHeader(Tr("Photo Mode (Freeze World + Free Camera)", u8"وضع التصوير (تجميد العالم + كاميرا حرة)"));
-    ImGui::Checkbox(Tr("Enable Photo Mode (Freeze World)", u8"تفعيل وضع التصوير (تجميد العالم)"), &cfg.photoMode);
+    char photoCheckLabel[128] = {};
+    snprintf(photoCheckLabel, sizeof(photoCheckLabel), "%s [%s]###EnablePhotoMode",
+             Tr("Enable Photo Mode (Freeze World)", u8"تفعيل وضع التصوير (تجميد العالم)"), photoKeyName);
+    ImGui::Checkbox(photoCheckLabel, &cfg.photoMode);
+
+    char bindBtnLabel[128] = {};
+    if (cfg.bindingPhotoHotkey) {
+        snprintf(bindBtnLabel, sizeof(bindBtnLabel), "%s###BindPhotoKey",
+                 Tr("Press any key (ESC to cancel)...", u8"اضغط أي زر (ESC للإلغاء)..."));
+    } else {
+        snprintf(bindBtnLabel, sizeof(bindBtnLabel), "%s: %s  (%s)###BindPhotoKey",
+                 Tr("Photo Mode Key", u8"زر وضع التصوير"),
+                 photoKeyName,
+                 Tr("Click to Rebind", u8"اضغط للتغيير"));
+    }
+    if (ImGui::Button(bindBtnLabel, ImVec2(320.0f, 24.0f))) {
+        cfg.bindingPhotoHotkey = !cfg.bindingPhotoHotkey;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(Tr("Reset F9", u8"إرجاع F9"), ImVec2(110.0f, 24.0f))) {
+        cfg.bindingPhotoHotkey = false;
+        cfg.photoModeHotkey = VK_F9;
+        ModRuntime::SaveConfig();
+        snprintf(ModRuntime::g_telemetry.statusMessage, sizeof(ModRuntime::g_telemetry.statusMessage),
+                 "Photo Mode hotkey reset to [F9] (saved)");
+    }
+
     ImGui::Checkbox(Tr("Hide Game HUD in Photo Mode", u8"إخفاء واجهة اللعبة في وضع التصوير"), &cfg.photoHideGameHud);
     ImGui::BeginDisabled(!cfg.photoMode);
     ImGui::SliderFloat(Tr("Camera Fly Speed", u8"سرعة حركة الكاميرا"), &cfg.photoMoveSpeed, 1.0f, 60.0f, "%.1f m/s");
@@ -309,6 +334,33 @@ void DrawPerfConfigTab() {
     DrawSectionHeader(Tr("Credits", u8"الحقوق"));
     ImGui::Text("Made by sensin or akasensin on GitHub");
     ImGui::TextDisabled("https://bio.site/Sensin.mod");
+    if (ImGui::Button("Update Mod via Nexus mods", ImVec2(210.0f, 26.0f))) {
+        ShellExecuteA(nullptr, "open", "https://www.nexusmods.com/profile/Itssensin/mods", nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Update via github", ImVec2(180.0f, 26.0f))) {
+        ShellExecuteA(nullptr, "open", "https://github.com/akaSensin", nullptr, nullptr, SW_SHOWNORMAL);
+    }
+}
+
+void DrawUpdateTab() {
+    DrawSectionHeader(Tr("Updates & Official Links", u8"التحديثات والروابط الرسمية"));
+    ImGui::TextWrapped("%s", Tr(
+        "Check for the latest mod updates, report issues, or grab the open-source code using the links below.",
+        u8"تابع أحدث تحديثات المود، أو بلغ عن مشكلة، أو شوف الكود مفتوح المصدر من الروابط دي."));
+    ImGui::Spacing();
+
+    if (ImGui::Button(Tr("Nexus Mods Profile (Mods Page)", u8"صفحتي على Nexus Mods"), ImVec2(280.0f, 30.0f))) {
+        ShellExecuteA(nullptr, "open", "https://www.nexusmods.com/profile/Itssensin/mods", nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    ImGui::Spacing();
+    if (ImGui::Button(Tr("My Links (bio.site/Sensin.mod)", u8"كل روابطي (bio.site/Sensin.mod)"), ImVec2(280.0f, 30.0f))) {
+        ShellExecuteA(nullptr, "open", "https://bio.site/Sensin.mod", nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    ImGui::Spacing();
+    if (ImGui::Button(Tr("GitHub Repository (Open Source)", u8"مستودع GitHub (مفتوح المصدر)"), ImVec2(280.0f, 30.0f))) {
+        ShellExecuteA(nullptr, "open", "https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu", nullptr, nullptr, SW_SHOWNORMAL);
+    }
 }
 
 } // namespace
@@ -319,7 +371,13 @@ void RenderImGuiOverlay() {
     ImGui::SetNextWindowSize(ImVec2(700.0f, 560.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f), ImGuiCond_FirstUseEver);
 
-    if (!ImGui::Begin("PROTOTYPE MOD MENU  [INSERT]  |  [F8] Screenshot", &g_config.menuOpen, ImGuiWindowFlags_NoCollapse)) {
+    char photoKeyName[32] = {};
+    ModRuntime::FormatVirtualKeyName(g_config.photoModeHotkey, photoKeyName, sizeof(photoKeyName));
+    char titleBuf[160] = {};
+    snprintf(titleBuf, sizeof(titleBuf),
+             "PROTOTYPE MOD MENU  [INSERT]  |  [F8] Screenshot  |  [%s] Photo###ProtoModMenuWin",
+             photoKeyName);
+    if (!ImGui::Begin(titleBuf, &g_config.menuOpen, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }
@@ -365,6 +423,12 @@ void RenderImGuiOverlay() {
         if (ImGui::BeginTabItem(Tr("Config & Language", u8"الإعدادات واللغة"))) {
             ImGui::BeginChild("PerfScroll", ImVec2(0, 0), false);
             DrawPerfConfigTab();
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(Tr("Update", u8"التحديثات"))) {
+            ImGui::BeginChild("UpdateScroll", ImVec2(0, 0), false);
+            DrawUpdateTab();
             ImGui::EndChild();
             ImGui::EndTabItem();
         }

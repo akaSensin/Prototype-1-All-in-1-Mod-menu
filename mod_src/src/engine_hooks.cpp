@@ -21,6 +21,8 @@ bool  g_hooksReady   = false;
 bool  g_prevInfAmmo  = false;
 bool  g_prevGodMode  = false;
 bool  g_prevCritMass = false;
+void* g_critMassHealthFor = nullptr;
+float g_prevPlayerHp = 0.0f;
 bool  g_prevPhotoMode = false;
 bool  g_prevFpsHidden = false;
 bool  g_prevHudHidden = false;
@@ -28,6 +30,7 @@ bool  g_prevNoPolice  = false;
 bool  g_prevNoVeh     = false;
 bool  g_prevNoNpc     = false;
 int   g_policeTick    = 0;
+bool  g_scaleNextCamJump = false;
 
 // FPS camera vertical stabilization
 void* g_fpsSmoothFor = nullptr;
@@ -80,15 +83,13 @@ using FnTodApplyToRenderer   = void(__thiscall*)(void* todMgr);
 using FnSkyEval              = void*(__thiscall*)(void* vars, void* outSky, float time);
 using FnCloudEval            = void*(__thiscall*)(void* vars, void* outCloud, float time);
 using FnGlobalLightEval      = void*(__thiscall*)(void* vars, void* outGL, float time);
-using FnUnlockablesSetFlag   = void(__cdecl*)(int idx, int bit, int val);
-using FnUnlockApply          = void(__cdecl*)(int idx);
-using FnUnlockSetActivated   = void(__thiscall*)(void* unlockMgr, int typeIdx, int id, bool val, bool notify);
 
 using FnHealthApplyDamage    = void(__thiscall*)(void* healthBeh, void* dmgMsg);
 using FnBaseHealthApplyDmg   = void(__thiscall*)(void* baseHealth, void* dmgMsg);
 using FnBaseHealthSetHealth  = void(__thiscall*)(void* baseHealth, float hp);
 using FnHealthHandleMessage  = void(__thiscall*)(void* healthBeh, void* msg);
 using FnCharacterJumpBegin   = bool(__thiscall*)(void* jumpAction, void* arg0, void* arg1);
+using FnCamSetJumpParams     = void(__thiscall*)(void* camMgr, uint32_t goh, float horz, float vy, float grav);
 using FnGameflowVoid         = void(__cdecl*)();
 using FnGameObjectSetVisible = void(__thiscall*)(void* go, bool visible);
 using FnGameObjectTeleport   = void(__thiscall*)(void* go, const float* mat4x4);
@@ -98,9 +99,9 @@ using FnSetMaxVehAndPeds     = void(__thiscall*)(void* mgr, float maxPeds, float
 using FnResetMaxVehAndPeds   = void(__thiscall*)(void* mgr);
 using FnAiEnableStrikeTeams  = void(__cdecl*)(bool enable);
 using FnAiClearStrikeTeams   = void(__thiscall*)(void* strikeMgr);
-using FnChargeBehaviourGet   = void(__thiscall*)(void* chargeBeh, void* msg);
-using FnChargeBehaviourSet   = void(__thiscall*)(void* chargeBeh, void* msg);
-using FnChargeBehaviourUpd   = void(__thiscall*)(void* chargeBeh, void* msg);
+using FnChargeBehaviourMsg   = void(__thiscall*)(void* chargeBeh, void* msg);
+using FnWeaponBehaviourMsg   = void(__thiscall*)(void* weaponBeh, void* msg);
+using FnWeaponBehaviourUpd   = void(__thiscall*)(void* weaponBeh, float dt, uint32_t flags);
 
 using FnCameraRegLua         = void(__thiscall*)(void* camMgr);
 using FnCamSetViewPosAngles  = void(__thiscall*)(void* cam, const float* pos3, const float* angles3);
@@ -108,14 +109,22 @@ using FnOnFootUpdateFOVProj  = void(__thiscall*)(void* cam, float dt, float aspe
 using FnOnFootUpdate         = void(__thiscall*)(void* cam, void* arg);
 using FnOnFootUpdateTrans    = void(__thiscall*)(void* cam);
 
-FnHealthApplyDamage    oHealthApplyDamage    = nullptr;
-FnBaseHealthApplyDmg   oBaseHealthApplyDmg   = nullptr;
-FnHealthHandleMessage  oHealthHandleMessage  = nullptr;
-FnCharacterJumpBegin   oCharacterJumpBegin   = nullptr;
-FnFeSetHudVisible      oFeSetHudVisible      = nullptr;
-FnChargeBehaviourGet   oChargeBehaviourGet   = nullptr;
-FnChargeBehaviourSet   oChargeBehaviourSet   = nullptr;
-FnChargeBehaviourUpd   oChargeBehaviourUpd   = nullptr;
+FnHealthApplyDamage    oHealthApplyDamage      = nullptr;
+FnBaseHealthApplyDmg   oBaseHealthApplyDmg     = nullptr;
+FnHealthHandleMessage  oHealthHandleMessage    = nullptr;
+FnCharacterJumpBegin   oCharacterJumpBegin     = nullptr;
+FnCharacterJumpBegin   oJumpActionBegin        = nullptr;
+FnCharacterJumpBegin   oJumpYActionBegin       = nullptr;
+FnCamSetJumpParams     oCamSetJumpParams       = nullptr;
+FnFeSetHudVisible      oFeSetHudVisible        = nullptr;
+FnChargeBehaviourMsg   oChargeBehaviourAdd     = nullptr;
+FnChargeBehaviourMsg   oChargeBehaviourGet     = nullptr;
+FnChargeBehaviourMsg   oChargeBehaviourSet     = nullptr;
+FnCharacterJumpBegin   oChargeActionBegin      = nullptr;
+FnWeaponBehaviourMsg   oWeaponBehaviourTakeAmmo = nullptr;
+FnWeaponBehaviourMsg   oMissileSpawnerTakeAmmo = nullptr;
+FnWeaponBehaviourMsg   oWeaponBehaviourHandleMsg = nullptr;
+FnWeaponBehaviourUpd   oWeaponBehaviourUpdate  = nullptr;
 FnCameraRegLua         oCameraRegLua         = nullptr;
 FnCamSetViewPosAngles  oCamSetViewPosAngles  = nullptr;
 FnOnFootUpdateFOVProj  oOnFootUpdateFOVProj  = nullptr;
@@ -171,12 +180,14 @@ void SendPlayerPoliceIgnore(void* playerGO, bool ignorePolice) {
 }
 
 void* ResolveGOH(uint16_t slot, uint16_t gen) {
-    if (!g_engineBase || slot == 0xFFFF) return nullptr;
+    if (!g_engineBase || slot >= 6144) return nullptr;
     uint8_t* table = *Addr<uint8_t**>(GameOffsets::RVA_GOHTable);
     if (!table) return nullptr;
     uint8_t* entry = table + static_cast<size_t>(slot) * 8;
     if (*reinterpret_cast<uint16_t*>(entry + 4) != gen) return nullptr;
-    return *reinterpret_cast<void**>(entry);
+    uintptr_t ptr = *reinterpret_cast<uintptr_t*>(entry);
+    if (ptr < 0x10000u || (ptr & 0x3u) != 0) return nullptr;
+    return reinterpret_cast<void*>(ptr);
 }
 
 void* ResolvePlayerGameObject() {
@@ -184,16 +195,7 @@ void* ResolvePlayerGameObject() {
     __try {
         uint16_t slot = *Addr<uint16_t*>(GameOffsets::RVA_PlayerGOH);
         uint16_t gen  = *Addr<uint16_t*>(GameOffsets::RVA_PlayerGOH + 2);
-        if (void* go = ResolveGOH(slot, gen)) {
-            return go;
-        }
-        auto fnIdx = Addr<FnGetLocalPlayerIndex>(GameOffsets::RVA_GetLocalPlayerIndex);
-        int idx = fnIdx();
-        if (idx < 0) return nullptr;
-        void* mgr = *Addr<void**>(GameOffsets::RVA_PlayerGameObjectMgrPtr);
-        if (!mgr) return nullptr;
-        auto fnGetGO = Addr<FnGetPlayerGameObject>(GameOffsets::RVA_GetPlayerGameObject);
-        return fnGetGO(mgr, idx, 0);
+        return ResolveGOH(slot, gen);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return nullptr;
     }
@@ -440,8 +442,14 @@ void CaptureTimeCycleFromManager(void* todMgr) {
     }
 }
 
+bool IsPlayerHealthBehaviour(const void* healthBeh) {
+    if (!healthBeh || !g_engineBase) return false;
+    return *reinterpret_cast<const uintptr_t*>(healthBeh) ==
+           (g_engineBase + GameOffsets::RVA_VtblPrototypeHealthBehaviour);
+}
+
 void RecordHealthIfPlayer(void* healthBeh) {
-    if (!healthBeh) return;
+    if (!IsPlayerHealthBehaviour(healthBeh)) return;
     void* owner = *reinterpret_cast<void**>(static_cast<uint8_t*>(healthBeh) + GameOffsets::OFF_Health_OwnerGO);
     void* player = ResolvePlayerGameObject();
     if (player && owner == player) {
@@ -456,7 +464,7 @@ void RecordHealthIfPlayer(void* healthBeh) {
 }
 
 bool ShouldBlockPlayerDamage(void* healthBeh) {
-    if (!healthBeh || !ModRuntime::g_config.godMode) return false;
+    if (!ModRuntime::g_config.godMode || !IsPlayerHealthBehaviour(healthBeh)) return false;
     void* owner = *reinterpret_cast<void**>(static_cast<uint8_t*>(healthBeh) + GameOffsets::OFF_Health_OwnerGO);
     void* player = ResolvePlayerGameObject();
     if (player && owner == player) {
@@ -499,6 +507,7 @@ void __fastcall Hook_HealthHandleMessage(void* self, void* /*edx*/, void* msg) {
 void __fastcall Hook_HealthApplyDamage(void* self, void* /*edx*/, void* dmgMsg) {
     if (ShouldBlockPlayerDamage(self)) {
         if (dmgMsg) {
+            *reinterpret_cast<float*>(static_cast<uint8_t*>(dmgMsg) + 0x0C) = 0.0f;
             *reinterpret_cast<float*>(static_cast<uint8_t*>(dmgMsg) + 0x10) = 0.0f;
         }
         return;
@@ -521,6 +530,7 @@ void __fastcall Hook_HealthApplyDamage(void* self, void* /*edx*/, void* dmgMsg) 
 void __fastcall Hook_BaseHealthApplyDamage(void* self, void* /*edx*/, void* dmgMsg) {
     if (ShouldBlockPlayerDamage(self)) {
         if (dmgMsg) {
+            *reinterpret_cast<float*>(static_cast<uint8_t*>(dmgMsg) + 0x0C) = 0.0f;
             *reinterpret_cast<float*>(static_cast<uint8_t*>(dmgMsg) + 0x10) = 0.0f;
         }
         return;
@@ -528,18 +538,47 @@ void __fastcall Hook_BaseHealthApplyDamage(void* self, void* /*edx*/, void* dmgM
     oBaseHealthApplyDmg(self, dmgMsg);
 }
 
-bool __fastcall Hook_CharacterJumpBegin(void* action, void* /*edx*/, void* arg0, void* arg1) {
-    bool ok = oCharacterJumpBegin(action, arg0, arg1);
-    if (ok && action && ModRuntime::g_config.jumpHeightMult > 1.001f) {
+bool RunScaledJumpBegin(void* action, void* arg0, void* arg1, FnCharacterJumpBegin origFn) {
+    bool isPlayerJump = false;
+    if (action && ModRuntime::g_config.jumpHeightMult > 1.001f) {
         auto* a = static_cast<uint8_t*>(action);
         void* jumper = ResolveGOH(*reinterpret_cast<uint16_t*>(a + 0x28),
                                   *reinterpret_cast<uint16_t*>(a + 0x2A));
         void* player = ResolvePlayerGameObject();
-        if (player && jumper == player) {
-            *reinterpret_cast<float*>(a + 0x34) *= sqrtf(ModRuntime::g_config.jumpHeightMult);
-        }
+        isPlayerJump = (player && jumper == player);
+    }
+
+    bool prevScaleCam = g_scaleNextCamJump;
+    if (isPlayerJump) {
+        g_scaleNextCamJump = true;
+    }
+    bool ok = origFn(action, arg0, arg1);
+    g_scaleNextCamJump = prevScaleCam;
+
+    if (ok && isPlayerJump) {
+        auto* a = static_cast<uint8_t*>(action);
+        *reinterpret_cast<float*>(a + 0x34) *= sqrtf(ModRuntime::g_config.jumpHeightMult);
     }
     return ok;
+}
+
+bool __fastcall Hook_CharacterJumpBegin(void* action, void* /*edx*/, void* arg0, void* arg1) {
+    return RunScaledJumpBegin(action, arg0, arg1, oCharacterJumpBegin);
+}
+
+bool __fastcall Hook_JumpActionBegin(void* action, void* /*edx*/, void* arg0, void* arg1) {
+    return RunScaledJumpBegin(action, arg0, arg1, oJumpActionBegin);
+}
+
+bool __fastcall Hook_JumpYActionBegin(void* action, void* /*edx*/, void* arg0, void* arg1) {
+    return RunScaledJumpBegin(action, arg0, arg1, oJumpYActionBegin);
+}
+
+void __fastcall Hook_CamSetJumpParams(void* camMgr, void* /*edx*/, uint32_t goh, float horz, float vy, float grav) {
+    if (g_scaleNextCamJump && ModRuntime::g_config.jumpHeightMult > 1.001f) {
+        vy *= sqrtf(ModRuntime::g_config.jumpHeightMult);
+    }
+    oCamSetJumpParams(camMgr, goh, horz, vy, grav);
 }
 
 void __fastcall Hook_FeSetHudVisible(void* hudCtrl, void* /*edx*/, bool show, uint32_t mask) {
@@ -550,6 +589,20 @@ void __fastcall Hook_FeSetHudVisible(void* hudCtrl, void* /*edx*/, bool show, ui
     oFeSetHudVisible(hudCtrl, show, mask);
 }
 
+void __fastcall Hook_ChargeBehaviourAdd(void* self, void* /*edx*/, void* msg) {
+    if (ModRuntime::g_config.instantPowerCharge && self && msg) {
+        void* owner = *reinterpret_cast<void**>(static_cast<uint8_t*>(self) + 0x04);
+        void* player = ResolvePlayerGameObject();
+        if (player && owner == player) {
+            float& delta = *reinterpret_cast<float*>(static_cast<uint8_t*>(msg) + 0x0C);
+            if (delta > 0.0f && delta < 1.0f) {
+                delta = 1.0f;
+            }
+        }
+    }
+    oChargeBehaviourAdd(self, msg);
+}
+
 void __fastcall Hook_ChargeBehaviourGet(void* self, void* /*edx*/, void* msg) {
     oChargeBehaviourGet(self, msg);
     if (ModRuntime::g_config.instantPowerCharge && self && msg) {
@@ -557,7 +610,7 @@ void __fastcall Hook_ChargeBehaviourGet(void* self, void* /*edx*/, void* msg) {
         void* player = ResolvePlayerGameObject();
         if (player && owner == player) {
             float& outCharge = *reinterpret_cast<float*>(static_cast<uint8_t*>(msg) + 0x0C);
-            if (outCharge > 0.001f && outCharge < 1.0f) {
+            if (outCharge > 0.0f && outCharge < 1.0f) {
                 outCharge = 1.0f;
             }
         }
@@ -570,7 +623,7 @@ void __fastcall Hook_ChargeBehaviourSet(void* self, void* /*edx*/, void* msg) {
         void* player = ResolvePlayerGameObject();
         if (player && owner == player) {
             float& inCharge = *reinterpret_cast<float*>(static_cast<uint8_t*>(msg) + 0x0C);
-            if (inCharge > 0.001f && inCharge < 1.0f) {
+            if (inCharge > 0.0f && inCharge < 1.0f) {
                 inCharge = 1.0f;
             }
         }
@@ -578,18 +631,83 @@ void __fastcall Hook_ChargeBehaviourSet(void* self, void* /*edx*/, void* msg) {
     oChargeBehaviourSet(self, msg);
 }
 
-void __fastcall Hook_ChargeBehaviourUpd(void* self, void* /*edx*/, void* msg) {
-    if (ModRuntime::g_config.instantPowerCharge && self) {
-        void* owner = *reinterpret_cast<void**>(static_cast<uint8_t*>(self) + 0x04);
+bool __fastcall Hook_ChargeActionBegin(void* self, void* /*edx*/, void* arg0, void* arg1) {
+    bool ok = oChargeActionBegin(self, arg0, arg1);
+    if (ok && ModRuntime::g_config.instantPowerCharge && self && g_engineBase) {
+        auto* a = static_cast<uint8_t*>(self);
+        void* owner = ResolveGOH(*reinterpret_cast<uint16_t*>(a + 0x1C),
+                                 *reinterpret_cast<uint16_t*>(a + 0x1E));
         void* player = ResolvePlayerGameObject();
         if (player && owner == player) {
-            float& charge = *reinterpret_cast<float*>(static_cast<uint8_t*>(self) + 0x0C);
-            if (charge > 0.001f && charge < 1.0f) {
-                charge = 1.0f;
+            const uint8_t* track = *reinterpret_cast<const uint8_t* const*>(a + 0x20);
+            // Track +0x24 == 0 indicates charging UP (hold duration timer in Track +0x10).
+            if (track && *(track + 0x24) == 0) {
+                *reinterpret_cast<float*>(a + 0x2C) = 1000.0f;
+                uint32_t chargeType = *reinterpret_cast<const uint32_t*>(track + 0x20);
+                alignas(16) uint8_t msg[0x1C] = {};
+                *reinterpret_cast<uintptr_t*>(msg + 0x00) = g_engineBase + GameOffsets::RVA_VtblChargeAddMsg;
+                *reinterpret_cast<uint32_t*>(msg + 0x04)  = 0x1C;
+                *reinterpret_cast<uint16_t*>(msg + 0x08)  = 0;
+                *reinterpret_cast<uint16_t*>(msg + 0x0A)  = 0;
+                *reinterpret_cast<float*>(msg + 0x0C)     = 1.0f;
+                *reinterpret_cast<uint32_t*>(msg + 0x10)  = chargeType;
+                Addr<FnSendGameMessage>(GameOffsets::RVA_SendGameMessage)(player, msg);
             }
         }
     }
-    oChargeBehaviourUpd(self, msg);
+    return ok;
+}
+
+void __fastcall Hook_WeaponBehaviourTakeAmmo(void* self, void* /*edx*/, void* msg) {
+    if (ModRuntime::g_config.unlimitedAmmo && self) {
+        int32_t& clip = *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(self) + 0x1C);
+        if (clip <= 0) clip = 1;
+        return;
+    }
+    oWeaponBehaviourTakeAmmo(self, msg);
+}
+
+void __fastcall Hook_MissileSpawnerTakeAmmo(void* self, void* /*edx*/, void* msg) {
+    if (ModRuntime::g_config.unlimitedAmmo && self) {
+        auto* w = static_cast<uint8_t*>(self);
+        int32_t savedClip = *reinterpret_cast<int32_t*>(w + 0x1C);
+        if (savedClip <= 0) {
+            *reinterpret_cast<int32_t*>(w + 0x1C) = 1;
+        }
+        oMissileSpawnerTakeAmmo(self, msg);
+        *reinterpret_cast<int32_t*>(w + 0x1C) = (savedClip > 0) ? savedClip : 1;
+        return;
+    }
+    oMissileSpawnerTakeAmmo(self, msg);
+}
+
+void __fastcall Hook_WeaponBehaviourHandleMsg(void* self, void* /*edx*/, void* msg) {
+    oWeaponBehaviourHandleMsg(self, msg);
+    if (ModRuntime::g_config.unlimitedAmmo && self && msg) {
+        auto* m = static_cast<uint8_t*>(msg);
+        uint32_t msgSize = *reinterpret_cast<const uint32_t*>(m + 0x04);
+        uint16_t msgId   = *reinterpret_cast<const uint16_t*>(m + 0x08);
+        if (msgSize == 0x22 && msgId == 4) { // GetCurrentClipCountMessage
+            // Write full 32-bit 1: DiscardedFirearmBehaviour checks dword [msg+0x0C] <= 0.
+            *reinterpret_cast<uint32_t*>(m + 0x0C) = 1u;
+            int32_t cap = *reinterpret_cast<int32_t*>(m + 0x14);
+            int32_t& outClip = *reinterpret_cast<int32_t*>(m + 0x10);
+            if (outClip <= 0) {
+                int32_t fill = (cap > 0) ? cap : 1;
+                outClip = fill;
+                *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(self) + 0x1C) = fill;
+            }
+        }
+    }
+}
+
+void __fastcall Hook_WeaponBehaviourUpdate(void* self, void* /*edx*/, float dt, uint32_t flags) {
+    oWeaponBehaviourUpdate(self, dt, flags);
+    if (ModRuntime::g_config.unlimitedAmmo && self) {
+        auto* w = static_cast<uint8_t*>(self);
+        *reinterpret_cast<uint8_t*>(w + 0x5A) = 0;    // overheated flag
+        *reinterpret_cast<float*>(w + 0x5C)   = 0.0f; // heat level
+    }
 }
 
 void __fastcall Hook_CameraRegLua(void* camMgr, void* /*edx*/) {
@@ -822,38 +940,6 @@ void __fastcall Hook_TodApplyToRenderer(void* todMgr, void* /*edx*/) {
 
 namespace ModRuntime {
 
-void TriggerUnlockAllPowers() {
-    if (!g_engineBase) return;
-    __try {
-        void* bitMgr    = *Addr<void**>(GameOffsets::RVA_UnlockablesBitfieldPtr);
-        void* unlockMgr = *Addr<void**>(GameOffsets::RVA_UnlockablesManagerPtr);
-        if (!bitMgr) {
-            snprintf(g_telemetry.statusMessage, sizeof(g_telemetry.statusMessage),
-                     "Unlockables unavailable (enter gameplay first)");
-            return;
-        }
-        auto fnSetFlag     = Addr<FnUnlockablesSetFlag>(GameOffsets::RVA_UnlockablesSetFlag);
-        auto fnUnlockApply = Addr<FnUnlockApply>(GameOffsets::RVA_UnlockApply);
-        auto fnSetAct      = Addr<FnUnlockSetActivated>(GameOffsets::RVA_UnlockSetIsActivated);
-
-        for (int idx = 0; idx < 0x1E4; ++idx) {
-            fnSetFlag(idx, 0, 1);
-            fnSetFlag(idx, 1, 1);
-            fnSetFlag(idx, 2, 1);
-            fnSetFlag(idx, 3, 1);
-            if (unlockMgr) {
-                fnSetAct(unlockMgr, 0, idx, true, true);
-            }
-            fnUnlockApply(idx);
-        }
-        snprintf(g_telemetry.statusMessage, sizeof(g_telemetry.statusMessage),
-                 "Unlocked and activated all powers & upgrades (484 entries)");
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        snprintf(g_telemetry.statusMessage, sizeof(g_telemetry.statusMessage),
-                 "Failed to unlock powers (invalid game state)");
-    }
-}
-
 void CaptureCurrentTimeCycleFromGame() {
     void* todMgr = SafeGetTodManager();
     if (!todMgr) {
@@ -928,7 +1014,6 @@ void TickEnginePerFrame() {
             float critMassCap = *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_CritMassCapacity);
 
             if (g_config.godMode) {
-                *reinterpret_cast<uint8_t*>(hb + GameOffsets::OFF_Health_Invulnerable) = 1;
                 float desiredHp = g_config.unlimitedCriticalMass
                     ? (maxHp + critMassCap)
                     : (curHp > maxHp ? curHp : maxHp);
@@ -936,8 +1021,6 @@ void TickEnginePerFrame() {
                     SetPlayerHealthWithHudNotify(player, g_playerHealth, desiredHp);
                     curHp = *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_Current);
                 }
-            } else if (g_prevGodMode) {
-                *reinterpret_cast<uint8_t*>(hb + GameOffsets::OFF_Health_Invulnerable) = 0;
             }
             g_prevGodMode = g_config.godMode;
 
@@ -945,18 +1028,33 @@ void TickEnginePerFrame() {
                 *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_DevastatorCost) = 0.0f;
                 *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_CritMassLoss)   = 0.0f;
                 float fullCritHp = maxHp + critMassCap;
-                if (!g_prevCritMass || curHp < fullCritHp - 0.1f) {
-                    SetPlayerHealthWithHudNotify(player, g_playerHealth, fullCritHp);
-                    curHp = *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_Current);
+                bool respawned = (g_prevPlayerHp <= 0.0f && curHp > 0.0f);
+                // Top up Critical Mass on toggle ON, new health instance, or respawn; never continuously heal
+                // combat damage when God Mode is OFF so disabling God Mode immediately restores vulnerability.
+                if (!g_prevCritMass || g_critMassHealthFor != g_playerHealth || respawned) {
+                    if (curHp < fullCritHp - 0.1f) {
+                        SetPlayerHealthWithHudNotify(player, g_playerHealth, fullCritHp);
+                        curHp = *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_Current);
+                    }
+                    g_critMassHealthFor = g_playerHealth;
                 }
-            } else if (g_prevCritMass && g_healthDefaultsFor == g_playerHealth) {
-                *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_DevastatorCost) = g_origDevastatorCost;
-                *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_CritMassLoss)   = g_origCritMassLoss;
+            } else {
+                if (g_prevCritMass && g_healthDefaultsFor == g_playerHealth) {
+                    *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_DevastatorCost) = g_origDevastatorCost;
+                    *reinterpret_cast<float*>(hb + GameOffsets::OFF_Health_CritMassLoss)   = g_origCritMassLoss;
+                }
+                g_critMassHealthFor = nullptr;
             }
             g_prevCritMass = g_config.unlimitedCriticalMass;
+            g_prevPlayerHp = curHp;
 
             g_telemetry.playerHealth    = curHp;
             g_telemetry.playerMaxHealth = maxHp;
+        } else {
+            g_prevGodMode       = false;
+            g_prevCritMass      = false;
+            g_critMassHealthFor = nullptr;
+            g_prevPlayerHp      = 0.0f;
         }
 
         // 2b. FPS Camera Player Body Visibility & No Police / Military Enforcement
@@ -1213,13 +1311,7 @@ void TickEnginePerFrame() {
             }
         }
 
-        // 3. Unlock All Powers queued from UI
-        if (g_config.unlockAllPowersRequest) {
-            g_config.unlockAllPowersRequest = false;
-            TriggerUnlockAllPowers();
-        }
-
-        // 4. Time of Day + TimeCycle Live Refresh
+        // 3. Time of Day + TimeCycle Live Refresh
         void* todMgr = SafeGetTodManager();
         g_telemetry.timeManagerFound = (todMgr != nullptr);
         if (todMgr) {
@@ -1362,11 +1454,15 @@ struct PrologueCheck {
 };
 
 const PrologueCheck kPrologues[] = {
+    { "ChargeBehaviourAdd", 0x00064470, 5, { 0x0F, 0x57, 0xDB, 0x83, 0xEC } },
     { "ChargeBehaviourGet", 0x00064570, 5, { 0x8B, 0x54, 0x24, 0x04, 0x8B } },
     { "ChargeBehaviourSet", 0x000645A0, 5, { 0x83, 0xEC, 0x10, 0x56, 0x57 } },
-    { "ChargeBehaviourUpdate", 0x000646E0, 5, { 0x8B, 0x44, 0x24, 0x04, 0x83 } },
+    { "ChargeActionBegin",  0x000A13B0, 5, { 0x83, 0xEC, 0x30, 0x56, 0x8B } },
+    { "JumpActionBegin", 0x000DF590, 5, { 0x83, 0xEC, 0x60, 0x56, 0x8B } },
+    { "JumpYActionBegin", 0x000E3040, 5, { 0x83, 0xEC, 0x60, 0x56, 0x8B } },
     { "HealthApplyDamage", 0x002B7920, 5, { 0x83, 0xEC, 0x7C, 0xF6, 0x05 } },
     { "HealthHandleMessage", 0x002B7DF0, 5, { 0x83, 0xEC, 0x5C, 0x56, 0x8B } },
+    { "CamSetJumpParams", 0x0032BAF0, 5, { 0x8B, 0x49, 0x1C, 0x85, 0xC9 } },
     { "CameraRegLua", 0x00331D30, 5, { 0x53, 0x56, 0x57, 0x8B, 0xF1 } },
     { "OnFootCamUpdateTransform", 0x003391A0, 5, { 0x83, 0xEC, 0x10, 0x56, 0x8B } },
     { "CamSetViewFromPosAngles", 0x0033A230, 5, { 0x83, 0xEC, 0x40, 0x56, 0x8B } },
@@ -1376,6 +1472,10 @@ const PrologueCheck kPrologues[] = {
     { "AiClearAllStrikeTeams", 0x0037EF50, 5, { 0x83, 0xEC, 0x20, 0x53, 0x55 } },
     { "SetMaxVehiclesAndPeds", 0x00409EF0, 5, { 0xF3, 0x0F, 0x10, 0x44, 0x24 } },
     { "ResetMaxVehiclesAndPeds", 0x00409FD0, 4, { 0xF3, 0x0F, 0x10, 0x05 } },
+    { "MissileSpawnerTakeAmmo", 0x0046ED20, 5, { 0x51, 0x8B, 0x41, 0x1C, 0x85 } },
+    { "WeaponBehaviourTakeAmmo", 0x00470280, 5, { 0x83, 0x41, 0x1C, 0xFF, 0xC2 } },
+    { "WeaponBehaviourHandleMsg", 0x00471B60, 5, { 0x56, 0x57, 0x8B, 0x7C, 0x24 } },
+    { "WeaponBehaviourUpdate", 0x004720D0, 5, { 0x66, 0x83, 0x7C, 0x24, 0x08 } },
     { "FeSetHudVisible", 0x004C0820, 5, { 0x56, 0x8B, 0xF1, 0x80, 0x7E } },
     { "GetLocalPlayerIndex", 0x004DBBA0, 4, { 0x56, 0x33, 0xF6, 0x56 } },
     { "TodApplyToRenderer", 0x005190D0, 5, { 0x81, 0xEC, 0xE8, 0x00, 0x00 } },
@@ -1383,9 +1483,6 @@ const PrologueCheck kPrologues[] = {
     { "SkyEval", 0x00542F70, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
     { "CloudEval", 0x00542FA0, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
     { "GlobalLightEval", 0x00542FD0, 5, { 0xD9, 0x44, 0x24, 0x08, 0x56 } },
-    { "UnlockablesSetFlag", 0x00578FB0, 3, { 0x53, 0x8B, 0x1D } },
-    { "UnlockApply", 0x00579070, 5, { 0x83, 0xEC, 0x20, 0x6A, 0x54 } },
-    { "UnlockSetIsActivated", 0x0057B380, 5, { 0x53, 0x8B, 0x5C, 0x24, 0x08 } },
     { "GetPlayerGameObject", 0x007CB0B0, 5, { 0x8B, 0x44, 0x24, 0x08, 0x8B } },
     { "SendGameMessage", 0x007CD230, 5, { 0x56, 0x57, 0x8B, 0x7C, 0x24 } },
     { "QueryGameMessage", 0x007CD270, 5, { 0x56, 0x57, 0x8B, 0x7C, 0x24 } },
@@ -1521,10 +1618,18 @@ void InitializeEngineHooks() {
     INSTALL(HealthApplyDamage,        Hook_HealthApplyDamage,      oHealthApplyDamage);
     INSTALL(BaseHealthApplyDamage,    Hook_BaseHealthApplyDamage,  oBaseHealthApplyDmg);
     INSTALL(CharacterJumpBegin,       Hook_CharacterJumpBegin,     oCharacterJumpBegin);
+    INSTALL(JumpActionBegin,          Hook_JumpActionBegin,        oJumpActionBegin);
+    INSTALL(JumpYActionBegin,         Hook_JumpYActionBegin,       oJumpYActionBegin);
+    INSTALL(CamSetJumpParams,         Hook_CamSetJumpParams,       oCamSetJumpParams);
     INSTALL(FeSetHudVisible,          Hook_FeSetHudVisible,        oFeSetHudVisible);
+    INSTALL(ChargeBehaviourAdd,       Hook_ChargeBehaviourAdd,     oChargeBehaviourAdd);
     INSTALL(ChargeBehaviourGet,       Hook_ChargeBehaviourGet,     oChargeBehaviourGet);
     INSTALL(ChargeBehaviourSet,       Hook_ChargeBehaviourSet,     oChargeBehaviourSet);
-    INSTALL(ChargeBehaviourUpdate,    Hook_ChargeBehaviourUpd,     oChargeBehaviourUpd);
+    INSTALL(ChargeActionBegin,        Hook_ChargeActionBegin,      oChargeActionBegin);
+    INSTALL(WeaponBehaviourTakeAmmo,  Hook_WeaponBehaviourTakeAmmo,  oWeaponBehaviourTakeAmmo);
+    INSTALL(MissileSpawnerTakeAmmo,   Hook_MissileSpawnerTakeAmmo,   oMissileSpawnerTakeAmmo);
+    INSTALL(WeaponBehaviourHandleMsg, Hook_WeaponBehaviourHandleMsg, oWeaponBehaviourHandleMsg);
+    INSTALL(WeaponBehaviourUpdate,    Hook_WeaponBehaviourUpdate,    oWeaponBehaviourUpdate);
     INSTALL(CameraRegLua,             Hook_CameraRegLua,           oCameraRegLua);
     INSTALL(OnFootCamUpdate,          Hook_OnFootUpdate,           oOnFootUpdate);
     INSTALL(CamSetViewFromPosAngles,  Hook_CamSetViewFromPosAngles,oCamSetViewPosAngles);

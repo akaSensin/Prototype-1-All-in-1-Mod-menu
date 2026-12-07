@@ -137,6 +137,12 @@ BOOL WINAPI Hook_ClipCursor(const RECT* lpRect) {
 }
 
 LRESULT CALLBACK Hook_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (ModRuntime::g_config.bindingPhotoHotkey) {
+        if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP || msg == WM_CHAR) {
+            return 0;
+        }
+    }
+
     if (msg == WM_KEYDOWN && static_cast<int>(wParam) == ModRuntime::g_config.toggleHotkey) {
         if ((lParam & 0x40000000) == 0) { // ignore key repeat
             ModRuntime::g_config.menuOpen = !ModRuntime::g_config.menuOpen;
@@ -395,9 +401,91 @@ void LogHeartbeat() {
     ModLog::Write("heartbeat: fps=%.0f engine=%d player=%d camera=%d menu=%d | god=%d ammo=%d crit=%d charge=%d jump=%.1f punch=%.1f "
                   "time=%d fov=%d(%.0f) fpsCam=%d photo=%d remote=%d police=%d veh=%d npc=%d timecycle=%d",
                   t.currentFps, t.engineAttached, t.playerFound, t.cameraFound, c.menuOpen,
-                  c.godMode, c.unlimitedAmmo, c.unlimitedCriticalMass, c.instantPowerCharge, c.jumpHeightMult, c.punchPowerMult,
+                  c.godMode, c.unlimitedAmmo, c.unlimitedCriticalMass, c.instantPowerCharge,
+                  c.jumpHeightMult, c.punchPowerMult,
                   c.overrideTimeOfDay, c.overrideFov, c.fovDegrees, c.fpsCamera, c.photoMode, c.remoteVehicleActive,
                   c.noPolice, c.noVehicles, c.noNpcs, c.timeCycle.enabled);
+}
+
+void HandlePhotoModeHotkey() {
+    static bool s_prevPhotoKeyDown = false;
+    static bool s_wasBinding = false;
+    static bool s_bindPrevDown[256] = {};
+
+    HWND fg = GetForegroundWindow();
+    HWND root = g_hwnd ? GetAncestor(g_hwnd, GA_ROOT) : nullptr;
+    bool focused = (g_hwnd && (fg == g_hwnd || (root && fg == root)));
+    if (!focused) {
+        if (ModRuntime::g_config.bindingPhotoHotkey) {
+            ModRuntime::g_config.bindingPhotoHotkey = false;
+        }
+        s_wasBinding = false;
+        s_prevPhotoKeyDown = false;
+        return;
+    }
+
+    if (ModRuntime::g_config.bindingPhotoHotkey) {
+        if (!s_wasBinding) {
+            for (int k = 0; k < 256; ++k) {
+                s_bindPrevDown[k] = (GetAsyncKeyState(k) & 0x8000) != 0;
+            }
+            s_wasBinding = true;
+            return;
+        }
+        for (int k = 0x08; k <= 0xFE; ++k) {
+            if (k == VK_SHIFT || k == VK_CONTROL || k == VK_MENU ||
+                k == VK_LWIN || k == VK_RWIN || k == VK_APPS) {
+                continue;
+            }
+            bool down = (GetAsyncKeyState(k) & 0x8000) != 0;
+            if (down && !s_bindPrevDown[k]) {
+                if (k == VK_ESCAPE) {
+                    ModRuntime::g_config.bindingPhotoHotkey = false;
+                    s_wasBinding = false;
+                    s_prevPhotoKeyDown = true;
+                    snprintf(ModRuntime::g_telemetry.statusMessage,
+                             sizeof(ModRuntime::g_telemetry.statusMessage),
+                             "Photo Mode keybind cancelled");
+                    ModRuntime::g_telemetry.toastUntilMs = GetTickCount64() + 1500;
+                    return;
+                }
+                if (k == ModRuntime::g_config.toggleHotkey || k == VK_F8) {
+                    snprintf(ModRuntime::g_telemetry.statusMessage,
+                             sizeof(ModRuntime::g_telemetry.statusMessage),
+                             "Key already reserved (pick another key)");
+                    ModRuntime::g_telemetry.toastUntilMs = GetTickCount64() + 1800;
+                } else {
+                    ModRuntime::g_config.photoModeHotkey = k;
+                    ModRuntime::g_config.bindingPhotoHotkey = false;
+                    s_wasBinding = false;
+                    s_prevPhotoKeyDown = true;
+                    ModRuntime::SaveConfig();
+                    char keyBuf[32] = {};
+                    ModRuntime::FormatVirtualKeyName(k, keyBuf, sizeof(keyBuf));
+                    snprintf(ModRuntime::g_telemetry.statusMessage,
+                             sizeof(ModRuntime::g_telemetry.statusMessage),
+                             "Photo Mode hotkey set to [%s] (saved)", keyBuf);
+                    ModRuntime::g_telemetry.toastUntilMs = GetTickCount64() + 2000;
+                    return;
+                }
+            }
+            s_bindPrevDown[k] = down;
+        }
+        return;
+    }
+
+    s_wasBinding = false;
+    int hk = ModRuntime::g_config.photoModeHotkey;
+    bool down = (hk >= 8 && hk <= 254) && ((GetAsyncKeyState(hk) & 0x8000) != 0);
+    bool typing = (g_imguiInit && ImGui::GetIO().WantTextInput);
+    if (down && !s_prevPhotoKeyDown && !typing && hk != ModRuntime::g_config.toggleHotkey) {
+        ModRuntime::g_config.photoMode = !ModRuntime::g_config.photoMode;
+        snprintf(ModRuntime::g_telemetry.statusMessage,
+                 sizeof(ModRuntime::g_telemetry.statusMessage),
+                 ModRuntime::g_config.photoMode ? "Photo Mode: ON" : "Photo Mode: OFF");
+        ModRuntime::g_telemetry.toastUntilMs = GetTickCount64() + 1600;
+    }
+    s_prevPhotoKeyDown = down;
 }
 
 // All mod work done inside the game's EndScene. Kept separate from the SEH wrapper below.
@@ -409,6 +497,7 @@ void ModEndSceneBody(IDirect3DDevice9* device) {
     }
     LogHeartbeat();
     UpdateFpsCounter();
+    HandlePhotoModeHotkey();
     ModRuntime::TickEnginePerFrame();
 
     // Capture clean PNG screenshot (on F8 or UI button) BEFORE rendering ImGui menu

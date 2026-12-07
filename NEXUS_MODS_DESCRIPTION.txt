@@ -7,12 +7,13 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 
 [size=4][b]Features[/b][/size]
 [list]
-[*][b]God Mode:[/b] Makes Alex invulnerable to incoming damage and immediately refills the HUD health bar without breaking enemy combat or mission triggers.
+[*][b]God Mode:[/b] Makes Alex invulnerable to incoming damage (`PrototypeHealthBehaviour` only — enemies and monsters die normally) and refills the HUD health bar, immediately restoring normal vulnerability when disabled.
 [*][b]Unlimited Power:[/b]
   [list]
-  [*][b]Infinite Critical Mass:[/b] Zero Devastator health cost, full Critical Mass bar maintenance, and no Critical Mass drain.
-  [*][b]Instant Power Charge:[/b] Removes charge-up delay for Whipfist, Hammerfist, Claws, and Groundspike.
-  [*][b]Unlock & Activate All Powers / Upgrades:[/b] One-click unlock, acquisition, application, and activation of all powers and upgrades in-memory.
+  [*][b]Infinite Critical Mass (Free Devastators):[/b] Keeps Critical Mass full and removes Devastator health/mass cost and passive drain without keeping God Mode active when turned off.
+  [*][b]Instant Charged Attacks (No Hold Delay):[/b] Eliminates the hold/charge-up duration timer on charged heavy attacks (Claws Groundspike, Hammerfist charge slams, Whipfist long-range grabs, Musclemass) so they charge immediately on button press.
+  [*][b]Removed — "Infinite EP (Evolution Points)":[/b] Removed because the EP memory hook was broken/unstable, and killing enemies in Prototype already gives more than enough EP naturally.
+  [*][b]Removed — "Unlock & Activate All Powers / Upgrades":[/b] Auto-unlocking all powers and upgrades directly in memory was removed because it caused softlocks during early story mission upgrade tutorials.
   [/list]
 [*][b]Movement & Combat Power:[/b]
   [list]
@@ -30,7 +31,7 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [*][b]Time Changer:[/b] Scrub Time of Day (0.00h - 24.00h), freeze/unfreeze the clock, change time speed multiplier, or jump to Dawn / Noon / Sunset / Night.
 [*][b]FOV Changer:[/b] Real-time chase-camera Field of View slider (40 to 120 degrees).
 [*][b]FPS Camera (First-Person Mode):[/b] Stabilized eye-level first-person camera mode with optional player-body hiding, configurable Eye Height, Forward Offset, full FOV compatibility, and instant third-person restore when disabled.
-[*][b]Photo Mode + F8 Clean PNG Screenshots:[/b] Freezes the entire game world mid-action with full free-fly camera control (W/A/S/D, E/Q, Right-Mouse Drag or Arrows, Shift/Ctrl), Game HUD hiding, and full-resolution [b].png[/b] capture saved to [i]Screenshots\[/i] on [b]F8[/b] (without the mod menu overlay).
+[*][b]Photo Mode (F9, Rebindable) + F8 Clean PNG Screenshots:[/b] Toggle Photo Mode with [b]F9[/b] (or rebind any key in the UI / [i]PrototypeModMenu.ini[/i]) to freeze the entire game world mid-action with full free-fly camera control (W/A/S/D, E/Q, Right-Mouse Drag or Arrows, Shift/Ctrl), Game HUD hiding, and full-resolution [b].png[/b] capture saved to [i]Screenshots\[/i] on [b]F8[/b] (without the mod menu overlay).
 [*][b]Bilingual Menu (English / Egyptian Arabic):[/b] Switch between English and Egyptian Arabic directly in the mod menu.
 [*][b]Camera Angle & Framing Controls:[/b] Live pitch and yaw angle offsets, camera distance, max height, and avatar offset (X/Y/Z) adjustments with one-click reset.
 [*][b]Live TimeCycle Editor:[/b]
@@ -48,6 +49,7 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [list=1]
 [*]Download and extract [b]xinput1_3.dll[/b] into your [b]Prototype[/b] root directory (the same folder as [i]prototypef.exe[/i] and [i]prototypeenginef.dll[/i]).
 [*]You only need [b]xinput1_3.dll[/b] — the mod creates [i]PrototypeModMenu.ini[/i], [i]PrototypeModMenu.log[/i], and the [i]Screenshots\[/i] / [i]TimeCyclePresets\[/i] folders automatically. You do [b]not[/b] need the external [i]_Fix[/i] folder or any patched [i]prototypeenginef.dll[/i].
+[*]If you already have an older FPS fix installed, [b]make a backup and remove it[/b] so this mod's built-in FPS fix can take full effect without conflicts. If you aren't sure which files belong to an old FPS fix, search on Google or ask AI before deleting anything.
 [*]Do [b]not[/b] remove or overwrite DXVK's [i]d3d9.dll[/i] if you use DXVK — this mod works alongside it.
 [*]Launch [i]prototypef.exe[/i] normally.
 [*]Press [b]INSERT[/b] in-game to open or close the Mod Menu.
@@ -62,6 +64,7 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 
 [size=4][b]Compatibility & Stability[/b][/size]
 [list]
+[*][b]DRM-Free Note:[/b] While the mod is built to work across versions, a [b]DRM-free[/b] version [i]might[/i] (again, [i]might[/i]) give better/more reliable results than DRM-wrapped releases.
 [*]Compatible with [b]DXVK[/b] ([i]d3d9.dll[/i]) and standard Windows Direct3D 9.
 [*]Compatible with widescreen resolution / higher FOV patches for [i]prototypeenginef.dll[/i] (optional extras, not required).
 [*]Hooks the game's own Direct3D 9 device directly (no conflicting second device) and wraps per-frame mod logic in an exception guard so the game keeps running even if a fault occurs.
@@ -86,7 +89,7 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 
 [size=4][b]Antivirus / VirusTotal False Positive Note[/b][/size]
 [list]
-[*]Some heuristic antivirus scanners (for example Bkav [i]BScope.TrojanPSW.Salat[/i]) may flag unsigned DLL proxies that use MinHook API hooking, hotkey polling ([i]Insert[/i], [i]F7[/i], [i]F8[/i]), and screenshot saving as a [b]false positive[/b].
+[*]Some heuristic antivirus scanners (for example Bkav [i]BScope.TrojanPSW.Salat[/i]) may flag unsigned DLL proxies that use MinHook API hooking, hotkey polling ([i]Insert[/i], [i]F7[/i], [i]F8[/i], [i]F9[/i]), and screenshot saving as a [b]false positive[/b].
 [*]This mod contains [b]zero[/b] networking code or external connections. The complete C++ source code is open-source on [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url] so anyone can inspect or compile [i]xinput1_3.dll[/i] themselves.
 [/list]
 
@@ -98,15 +101,25 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 
 [size=4][b]Known Limitations & Future Updates[/b][/size]
 [list]
+[*][b]Remote Car & Tank Control (F7):[/b] Cars and tanks look goofy/janky when controlled remotely, and sometimes you have to press [b]F7[/b] a few times to grab a vehicle (occasionally Alex's controls may freeze when no valid car is nearby — just press [b]F7[/b] again to release). [b]Prototype (2009)[/b] was never designed for remote external vehicle driving.
+[*][b]Instant Charged Attacks + High Jump:[/b] Using [b]Instant Charged Attacks (No Hold Delay)[/b] together with high Jump Height Multipliers (or jumping in general) can look weird. If you don't want that, simply disable [b]Instant Charged Attacks[/b].
+[*][b]Time Changer:[/b] Changing or freezing time does not normally softlock the game, though in rare mission situations it [i]might[/i] cause a softlock — disable/reset it if a mission objective stalls.
+[*][b]Unkillable Enemies / Hunters in Missions:[/b] In some story situations, specific enemies (such as Hunters) won't die yet because the game requires you to complete a scripted mission objective first. Keep playing and finish the objective.
+[*][b]Punch / Attack Power (1.0x - 500.0x):[/b] The effect is inconsistent across targets (it works most noticeably on tanks/armor, and may not feel as massive as the 500x slider suggests). Try it out: if it feels helpful keep it high, otherwise leave it low/off — it does not hurt gameplay. Because Prototype (2009) is an old game with no complete public offset documentation, this may be improved in a future update (or feel free to donate to help fund more AI tokens for future updates).
 [*][b]FPS Camera:[/b] The first-person camera is not perfect because [b]Prototype (2009)[/b] was not designed with that type of camera in mind. I might try to enhance it and see if there are better ways to improve it in the future.
 [*][b]Camera Angle & Framing:[/b] The camera angle and framing controls are almost near broken (most people won't use them), though I might try to improve them in the future as well.
 [*][b]TimeCycle Editor:[/b] The TimeCycle Editor is not that great because it is hard to control (and most people won't use it), though I might look into it in the future — or you can look at the code or use AI to help you make a custom fork of the mod.
-[*][b]Updates:[/b] Always check back on my page every [b]3 days or a week[/b] if you want — I might post updates or bug fixes.
+[*][b]AI-Built & Open Source:[/b] This mod was created with AI assistance, so it won't be flawless in every edge case, but in 15-20+ minute playtests it ran smoothly with zero crashes. All source code is open source on GitHub — you can inspect it or ask AI how to make it even better for your setup.
+[*][b]Updates:[/b] Check the [b]Update[/b] tab in the mod menu or check back on my page every [b]3 days or a week[/b] for bug fixes and updates.
 [/list]
 
 [size=4][b]Credits[/b][/size]
 Made by sensin or akasensin on GitHub
-[url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]
+[list]
+[*][url=https://www.nexusmods.com/profile/Itssensin/mods]Nexus Mods Profile[/url]
+[*][url=https://bio.site/Sensin.mod]My Links (bio.site/Sensin.mod)[/url]
+[*][url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub Repository[/url]
+[/list]
 
 [hr]
 
@@ -119,21 +132,27 @@ Made by sensin or akasensin on GitHub
 
 [size=4][b]أهم المميزات[/b][/size]
 [list]
-[*][b]وضع الخلود (God Mode):[/b] مش هتموت وهيملى شريط الصحة على طول من غير ما يبوظ المهمات.
-[*][b]قوى ملهاش آخر:[/b] طاقة قصوى لا نهائية (Devastators ببلاش)، شحن فوري للقوى (المخالب / المطرقة / السوط)، وفتح وتفعيل كل القوى والترقيات بزرار واحد.
+[*][b]وضع الخلود (God Mode):[/b] مش هتموت وهيملى شريط الصحة على طول لأليكس بس من غير ما يحمي الوحوش والأعداء، وبيرجع الضرر طبيعي أول ما تقفله.
+[*][b]قوى ملهاش آخر:[/b] طاقة قصوى لا نهائية (Devastators ببلاش) وشحن فوري للهجمات القوية بدون تأخير ضغط (المخالب / المطرقة / السوط).
+[*][b]ميزات اتشالت (Infinite EP وفتح كل القوى والترقيات):[/b]
+  [list]
+  [*]تمت إزالة [b]Infinite EP[/b] لأن تعديل نقاط التطور في الذاكرة كان غير مستقر، وقتل الأعداء والوحوش في اللعبة أصلاً بيدي نقط تطور كتير جداً.
+  [*]تمت إزالة [b]فتح وتفعيل كل القوى والترقيات[/b] لأنها كانت بتعمل تعليق (Softlock) في مهمات التوتوريال بتاعة الترقيات في أول القصة.
+  [/list]
 [*][b]قوة النط والضرب:[/b] مضاعف ارتفاع النط (1.0x - 100.0x) ومضاعف قوة الضرب (1.0x - 500.0x) مع زرار يرجعهم للأصل.
 [*][b]التحكم في العالم والذكاء الاصطناعي:[/b] تمنع الشرطة والجيش يطاردوك، تشيل العربيات من الشارع، وتشيل المشاة والناس.
 [*][b]التحكم عن بعد في العربيات والدبابات (F7):[/b] اقف جنب أي عربية في الشارع أو دبابة واضغط [b]F7[/b] عشان تسوقها عن بعد من برة (WASD للسواقة، Shift للسرعة، Space للفرامل، و F7 عشان تسيبها وتنزل جنبها) مع كاميرا متابعة وتظبيط السرعة واللف.
 [*][b]ذخيرة لا نهائية:[/b] ذخيرة مبتخلصش للأسلحة اللي بتشيلها وأسلحة المركبات.
 [*][b]تغيير الوقت والطقس ومحرر الإضاءة (TimeCycle Editor):[/b] تتحكم في الساعة (0 - 24)، تثبت الوقت، تغير سرعة اليوم، وتعدل ألوان السما والشمس والضباب والغيوم والإضاءة وتحفظهم في ملف.
-[*][b]كاميرا منظور الشخص الأول (FPS Camera) + وضع التصوير (Photo Mode):[/b] كاميرا منظور أول شغالة مع الـ FOV، ووضع تصوير بيوقف العالم كله ويخفي الـ HUD وياخد صور [b].png[/b] بأعلى جودة بزرار [b]F8[/b] في مجلد [i]Screenshots\[/i].
+[*][b]كاميرا منظور الشخص الأول (FPS Camera) + وضع التصوير (Photo Mode - F9):[/b] كاميرا منظور أول شغالة مع الـ FOV، ووضع تصوير بزرار [b]F9[/b] (قابل للتغيير من المنيو أو ملف الـ ini) بيوقف العالم كله ويخفي الـ HUD وياخد صور [b].png[/b] بأعلى جودة بزرار [b]F8[/b] في مجلد [i]Screenshots\[/i].
 [*][b]واجهة عربي وإنجليزي:[/b] تقلب بين الإنجليزي والمصري في ثانية من جوه المنيو.
 [*][b]حل مشكلة الفريمات على ويندوز 8/10/11:[/b] بيفلتر أجهزة HID اللي بتثبت اللعبة عند 20-25 فريم.
 [/list]
 
 [size=4][b]التركيب[/b][/size]
 [list=1]
-[*]حط ملف [b]xinput1_3.dll[/b] في مجلد اللعبة الرئيسي جنب [i]prototypef.exe[/i]. مش محتاج تحط مجلد [i]_Fix[/i] أو أي ملفات [i]prototypeenginef.dll[/i] معدلة — المود شغال على أي نسخة من اللعبة.
+[*]حط ملف [b]xinput1_3.dll[/b] في مجلد اللعبة الرئيسي جنب [i]prototypef.exe[/i]. مش محتاج تحط مجلد [i]_Fix[/i] أو أي ملفات [i]prototypeenginef.dll[/i] معدلة — المود شغال على أي نسخة من اللعبة (وملاحظة: النسخة الـ [b]DRM-free[/b] [i]ممكن[/i] تشتغل بنتايج أحسن، تاني: [i]ممكن[/i] مش أكيد).
+[*]لو مركب أي ملفات FPS Fix قديمة قبل كده، [b]اعملها نسخة احتياطية (Backup) وشيلها[/b] عشان إصلاح الفريمات المدمج في المود يشتغل بكامل قوته من غير تعارض. ولو مش متأكد إيه الملفات اللي تشيلها تقدر تدور على جوجل أو تسأل الـ AI قبل ما تمسح حاجة.
 [*]متشيلش ملف [i]d3d9.dll[/i] لو بتستخدم DXVK — المود شغال معاه عادي.
 [*]افتح اللعبة واضغط [b]INSERT[/b] عشان تفتح المنيو.
 [*]لو حصل معاك أي كراش، ابعتلي ملف [b]PrototypeModMenu.log[/b] اللي بيتعمل تلقائي جنب المود (وملف [i]prototypef_d3d9.log[/i] ده بتاع DXVK مش بتاع المود).
@@ -141,10 +160,16 @@ Made by sensin or akasensin on GitHub
 
 [size=4][b]عيوب معروفة وتحديثات جاية[/b][/size]
 [list]
+[*][b]التحكم عن بعد في العربيات والدبابات (F7):[/b] حركة العربيات ممكن تبان غريبة ومضحكة شوية، وأحياناً هتحتاج تضغط [b]F7[/b] كذا مرة عشان تمسك عربية (وساعات حركة أليكس بتقف ومفيش عربية تتساق — اضغط [b]F7[/b] تاني عشان تفكه). لعبة [b]Prototype (2009)[/b] أصلاً متعملتش عشان تسوق العربيات عن بعد من برة.
+[*][b]الشحن الفوري للهجمات القوية مع النط العالي:[/b] تفعيل الشحن الفوري مع مضاعف النط العالي (أو النط عموماً) ممكن يبان شكله غريب شوية، ولو مش حابب ده اقفل خيار الشحن الفوري.
+[*][b]تغيير الوقت (Time Changer):[/b] تغيير الوقت أو تثبيته في العادي مش بيعمل Softlock، لكن في حالات نادرة [i]ممكن[/i] يعلق مهمة معتمدة على الوقت — لو حصل كده رجعه للأصل.
+[*][b]الوحوش (Hunters) اللي مش بتموت في بعض المهمات:[/b] في مواقف معينة جوه القصة، فيه وحوش مش بتموت غير لما تخلص خطوة معينة في المهمة الأول — كمل لعب والمهمة هتشتغل عادي.
+[*][b]قوة الضرب (Punch / Attack Power):[/b] تأثيرها مش ثابت على كل الأعداء — بتبان أكتر حاجة على الدبابات، ومع إن السلايدر شكله كبير (لحد 500x) ممكن متحسش بفرق ضخم دايماً. جربها، لو حسيت بفرق سيبها عالية ولو لأ سيبها زي ما هي ومش بتبوظ اللعب. اللعبة قديمة ومفيش توثيق كامل لكل الـ Offsets بتاعتها، وممكن أرجع أظبطها في تحديث جاي (أو لو حابب تدعم بتبرع عشان AI tokens أكتر).
 [*][b]كاميرا المنظور الأول (FPS Camera):[/b] مش مثالية بنسبة 100% عشان اللعبة نفسها متعملتش للنوع ده من الكاميرا، بس ممكن أحاول أحسنها وأدور على طريقة أفضل في التحديثات الجاية.
 [*][b]تعديل زاوية الكاميرا (Camera Angle & Framing):[/b] الإعدادات دي شبه بايظة ومش أحسن حاجة (وأغلب الناس مش هتستخدمها)، بس برضه ممكن أحاول أظبطها قدام.
 [*][b]محرر الإضاءة (TimeCycle Editor):[/b] مش قد كده وصعب شوية في التحكم (وأغلب الناس مش هتستخدمه)، وممكن أبص عليه تاني في المستقبل — أو تقدر تبص على الكود بنفسك أو تستخدم الذكاء الاصطناعي يساعدك تعمل نسخة معدلة (Fork) على مزاجك.
-[*][b]التحديثات:[/b] لو حابب، ارجع بص على صفحتي كل [b]3 أيام أو أسبوع[/b]، ممكن تلاقي تحديثات أو تصليح لمشاكل.
+[*][b]المود معمول بالذكاء الاصطناعي ومفتوح المصدر:[/b] المود معمول بمساعدة الذكاء الاصطناعي فمش هيكون مثالي في كل الحالات، لكن في التجربة شغال مستقر 15-20 دقيقة متواصل من غير أي كراش. الكود كله مفتوح على GitHub وتقدر تسأل الـ AI إزاي تطوره وتحسنه على كيفك.
+[*][b]التحديثات:[/b] تقدر تتابع من تبويب [b]Update[/b] جوه المنيو أو ترجع تبص على صفحتي كل [b]3 أيام أو أسبوع[/b].
 [/list]
 
 [size=4][b]كلام قانوني وروابط الشراء[/b][/size]
@@ -155,7 +180,7 @@ Made by sensin or akasensin on GitHub
 
 [size=4][b]بخصوص برامج الحماية (VirusTotal)[/b][/size]
 [list]
-[*]بعض برامج الحماية ممكن تقول بالغلط إن الملف فيه فيروس (False Positive) عشان بيستخدم MinHook وزراير اختصار (Insert / F7 / F8) وتصوير شاشة.
+[*]بعض برامج الحماية ممكن تقول بالغلط إن الملف فيه فيروس (False Positive) عشان بيستخدم MinHook وزراير اختصار (Insert / F7 / F8 / F9) وتصوير شاشة.
 [*]الملف مفيش فيه أي اتصال بالنت خالص، والكود كله مفتوح على [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url].
 [/list]
 
@@ -165,6 +190,10 @@ Made by sensin or akasensin on GitHub
 [*]تقدر تعمل [b]Fork[/b] وتعدل في الكود وتظبطه على كيفك من على [url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]GitHub[/url].
 [/list]
 
-[size=4][b]الحقوق[/b][/size]
+[size=4][b]الحقوق والروابط[/b][/size]
 Made by sensin or akasensin on GitHub
-[url=https://bio.site/Sensin.mod]https://bio.site/Sensin.mod[/url]
+[list]
+[*][url=https://www.nexusmods.com/profile/Itssensin/mods]صفحتي على Nexus Mods[/url]
+[*][url=https://bio.site/Sensin.mod]كل روابطي (bio.site/Sensin.mod)[/url]
+[*][url=https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu]مستودع GitHub[/url]
+[/list]

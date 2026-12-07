@@ -84,10 +84,9 @@ struct ModConfig {
     // Player & Weapons
     bool godMode                = false;
     bool unlimitedCriticalMass  = false;
-    bool instantPowerCharge     = false;
+    bool instantPowerCharge     = false; // Instant Charged Attacks (No Hold Delay)
     bool unlimitedAmmo          = false;
-    bool unlockAllPowersRequest = false;
-    float jumpHeightMult        = 1.0f;  // 1.0 .. 25.0x
+    float jumpHeightMult        = 1.0f;  // 1.0 .. 100.0x
     float punchPowerMult        = 1.0f;  // 1.0 .. 500.0x
 
     // Time Changer
@@ -118,6 +117,8 @@ struct ModConfig {
     bool photoMode              = false;
     bool photoHideGameHud       = true;
     bool captureScreenshotRequest = false;
+    int  photoModeHotkey        = VK_F9;
+    bool bindingPhotoHotkey     = false;
     float photoMoveSpeed        = 12.0f; // m/s
     float photoMouseSens        = 0.0035f;
     bool overrideCameraAngle    = false;
@@ -173,11 +174,11 @@ void ShutdownAll();
 // Config & Presets
 void LoadConfig();
 void SaveConfig();
+void FormatVirtualKeyName(int vk, char* buf, size_t cap);
 bool SaveTimeCyclePreset(const char* name);
 bool LoadTimeCyclePreset(const char* name);
 
 // Engine actions
-void TriggerUnlockAllPowers();
 void CaptureCurrentTimeCycleFromGame();
 void ResetCameraOverrides();
 

@@ -10,8 +10,6 @@ constexpr uintptr_t RVA_TimeOfDayManagerPtr      = 0x0126F8B8; // TimeOfDayManag
 constexpr uintptr_t RVA_PlayerGameObjectMgrPtr   = 0x01282D90; // Player/GO manager ptr (107CA590)
 constexpr uintptr_t RVA_PlayerGOH                = 0x0126E35C; // uint32_t GameObjectHandle (slot/gen)
 constexpr uintptr_t RVA_GOHTable                 = 0x01282FC4; // GOH entry table* (8 bytes per slot)
-constexpr uintptr_t RVA_UnlockablesManagerPtr    = 0x01273808; // UnlockablesManager* (104E5497)
-constexpr uintptr_t RVA_UnlockablesBitfieldPtr   = 0x012837EC; // Bitfield mgr (10578FB1)
 
 // Direct functions
 constexpr uintptr_t RVA_GetLocalPlayerIndex      = 0x004DBBA0; // int __cdecl GetLocalPlayerIndex()
@@ -22,6 +20,8 @@ constexpr uintptr_t RVA_GameObjectSetVisible     = 0x007CD680; // void __thiscal
 constexpr uintptr_t RVA_GameObjectTeleport       = 0x007CD2B0; // void __thiscall (GameObject*, const float* mat4x4)
 constexpr uintptr_t RVA_GameObjectTeleportPos    = 0x007CD300; // void __thiscall (GameObject*, const float* pos3)
 constexpr uintptr_t RVA_VtblVehiclePowerOnOff    = 0x00DA8D84; // AUVehiclePowerOnOffMessage vtable (msgId=0x31, subId=0x0B)
+constexpr uintptr_t RVA_VtblChargeAddMsg         = 0x00D9BC70; // ChargeAddMessage vtable (msgId=0x1C, subId=0)
+constexpr uintptr_t RVA_VtblPrototypeHealthBehaviour = 0x00DE8080; // PrototypeHealthBehaviour vtable (player only)
 constexpr uintptr_t RVA_VtblSetHealthMsg         = 0x00DE6F0C; // AUSetHealthMessage vtable
 constexpr uintptr_t RVA_VtblGetHealthMsg         = 0x00D9C810; // AUGetHealthMessage vtable
 constexpr uintptr_t RVA_VtblMilitaryHostileMsg   = 0x00DF5F98; // ai_SetHostileWithMilitary msg vtable
@@ -43,21 +43,24 @@ constexpr uintptr_t RVA_SkyEval                  = 0x00542F70; // void* __thisca
 constexpr uintptr_t RVA_CloudEval                = 0x00542FA0; // void* __thiscall (vars*, outCloud*, float time)
 constexpr uintptr_t RVA_GlobalLightEval          = 0x00542FD0; // void* __thiscall (vars*, outGL*, float time)
 
-constexpr uintptr_t RVA_UnlockablesSetFlag       = 0x00578FB0; // void __cdecl (int idx, int bit, bool val)
-constexpr uintptr_t RVA_UnlockApply              = 0x00579070; // void __cdecl (int idx)
-constexpr uintptr_t RVA_UnlockSetIsActivated     = 0x0057B380; // void __thiscall (mgr, int type, int idx, bool val, bool notify)
-constexpr uintptr_t RVA_UnlockablesSetActiveAll  = 0x00579300; // void __thiscall (mgr, int idx_or_bool, bool val)
-
 constexpr uintptr_t RVA_HealthApplyDamage        = 0x002B7920; // void __thiscall (AdvancedHealthBehaviour*, void* dmgMsg)
 constexpr uintptr_t RVA_BaseHealthApplyDamage    = 0x00834AD0; // void __thiscall (BaseHealthBehaviour*, void* dmgMsg)
 constexpr uintptr_t RVA_BaseHealthSetHealth      = 0x008349E0; // void __thiscall (BaseHealthBehaviour*, float hp)
 constexpr uintptr_t RVA_HealthHandleMessage      = 0x002B7DF0; // void __thiscall (AdvancedHealthBehaviour*, void* msg)
 constexpr uintptr_t RVA_CharacterJumpBegin       = 0x0091DF50; // bool __thiscall (CharacterJumpAction*, void*, void*)
+constexpr uintptr_t RVA_JumpActionBegin          = 0x000DF590; // bool __thiscall (JumpAction*, void*, void*)
+constexpr uintptr_t RVA_JumpYActionBegin         = 0x000E3040; // bool __thiscall (JumpYAction*, void*, void*)
+constexpr uintptr_t RVA_CamSetJumpParams         = 0x0032BAF0; // void __thiscall (CameraMgr*, uint32_t goh, float horz, float vy, float grav)
 constexpr uintptr_t RVA_GameflowPause            = 0x00823670; // void __cdecl ()
 constexpr uintptr_t RVA_GameflowUnpause          = 0x008236A0; // void __cdecl ()
+constexpr uintptr_t RVA_ChargeBehaviourAdd       = 0x00064470; // void __thiscall (ChargeBehaviour*, void* msg)
 constexpr uintptr_t RVA_ChargeBehaviourGet       = 0x00064570; // void __thiscall (ChargeBehaviour*, void* msg)
 constexpr uintptr_t RVA_ChargeBehaviourSet       = 0x000645A0; // void __thiscall (ChargeBehaviour*, void* msg)
-constexpr uintptr_t RVA_ChargeBehaviourUpdate    = 0x000646E0; // void __thiscall (ChargeBehaviour*, void* msg)
+constexpr uintptr_t RVA_ChargeActionBegin        = 0x000A13B0; // bool __thiscall (ChargeAction*, void*, void*)
+constexpr uintptr_t RVA_WeaponBehaviourTakeAmmo  = 0x00470280; // void __thiscall (WeaponBehaviour*, void* msg)
+constexpr uintptr_t RVA_WeaponBehaviourHandleMsg = 0x00471B60; // void __thiscall (WeaponBehaviour*, void* msg)
+constexpr uintptr_t RVA_WeaponBehaviourUpdate    = 0x004720D0; // void __thiscall (WeaponBehaviour*, void* msg)
+constexpr uintptr_t RVA_MissileSpawnerTakeAmmo   = 0x0046ED20; // void __thiscall (MissileSpawnerBehaviour*, void* msg)
 
 constexpr uintptr_t RVA_CameraRegLua             = 0x00331D30; // void __thiscall (CameraManager*)
 constexpr uintptr_t RVA_CamSetChaseFOV           = 0x0032BD10; // void __thiscall (CameraManager*, float deg, float time)
