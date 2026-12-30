@@ -1,0 +1,166 @@
+================================================================================
+  PROTOTYPE (2009) ALL-IN-1 MOD MENU
+  INSTRUCTIONS / التعليمات / Инструкция / Anleitung / Instrucciones / निर्देश / Instruções
+  Made by sensin  |  Itssensin on Nexus Mods  |  https://bio.site/Sensin.mod
+================================================================================
+
+--------------------------------------------------------------------------------
+[ENGLISH] INSTRUCTIONS
+--------------------------------------------------------------------------------
+Install:
+1. Copy "xinput1_3.dll" into your Prototype (2009) root folder (next to prototypef.exe).
+2. Keep DXVK "d3d9.dll" if you use it. Remove any old standalone FPS Fix scripts/DLLs.
+3. Launch prototypef.exe and press INSERT in-game to open/close the Mod Menu.
+
+Hotkeys:
+- INSERT : Open / Close Mod Menu
+- F7     : Remote Car / Tank Control (WASD drive, Shift boost, Space brake)
+- F8     : Capture clean PNG screenshot to Screenshots\
+- F9     : Toggle Photo Mode (rebindable in Camera & Photo)
+
+Trainer Sidebar Controls (Default UI):
+- Up/Down (or Numpad 8/2)    : Navigate
+- Left/Right (or Numpad 4/6) : Adjust values / toggle (hold Shift for faster steps)
+- Enter (or Numpad 5)        : Select / Enter submenu
+- Backspace / Numpad 0 / RMB : Go back
+- Mouse                      : Hover, Click, Drag "PROTOTYPE" banner to move
+
+UI, Language, Font Color & Scaling:
+- Open "UI & Settings" to switch between Trainer Sidebar and Classic Window,
+  pick any of the 7 languages, change UI Scale (0.75x - 1.75x), and choose
+  a Font Color preset or Custom RGB (works in both UIs).
+
+High-FPS Mouse Fix & Performance:
+- Open "Performance & FPS Fix" for High-FPS Mouse Fix (Anti-Lag / Stutter),
+  Optional Smooth FPS Cap (0 = Off, 60 / 66 / 120 / 144), and Windows HID FPS Fix.
+
+
+--------------------------------------------------------------------------------
+[العربية - مصري] التعليمات
+--------------------------------------------------------------------------------
+التركيب:
+1. حط ملف "xinput1_3.dll" في مجلد اللعبة الرئيسي جنب prototypef.exe.
+2. متشيلش ملف DXVK "d3d9.dll" لو بتستخدمه. وشيل أي ملفات FPS Fix قديمة (بعد ما تعملها Backup).
+3. افتح اللعبة واضغط INSERT عشان تفتح أو تقفل القائمة.
+
+الاختصارات:
+- INSERT : فتح / قفل القائمة
+- F7     : التحكم عن بعد في أقرب عربية أو دبابة (WASD سواقة، Shift سرعة، Space فرامل)
+- F8     : تصوير PNG بأعلى جودة في مجلد Screenshots\
+- F9     : وضع التصوير (Photo Mode) - تقدر تغير زراره من القائمة
+
+تحكم القائمة الجانبية:
+- الأسهم فوق/تحت (أو Numpad 8/2) : التنقل
+- يمين/شمال (أو Numpad 4/6)      : تعديل القيم (اضغط Shift لسرعة أكبر)
+- Enter (أو Numpad 5)            : اختيار / فتح قائمة فرعية
+- Backspace / كليك يمين          : رجوع
+- تقدر تغير اللغة، شكل الواجهة، لون الخط، وحجم الواجهة من "الواجهة والإعدادات".
+
+
+--------------------------------------------------------------------------------
+[РУССКИЙ] ИНСТРУКЦИЯ
+--------------------------------------------------------------------------------
+Установка:
+1. Скопируйте "xinput1_3.dll" в корневую папку Prototype (рядом с prototypef.exe).
+2. Не удаляйте DXVK "d3d9.dll". Удалите старые сторонние FPS-фиксы во избежание конфликтов.
+3. Запустите prototypef.exe и нажмите INSERT в игре для открытия меню.
+
+Горячие клавиши:
+- INSERT : Открыть / закрыть меню
+- F7     : Удалённое управление транспортом (WASD, Shift - ускорение, Space - тормоз)
+- F8     : Чистый PNG скриншот в папку Screenshots\
+- F9     : Фоторежим (можно переназначить в меню)
+
+Управление боковым меню:
+- Стрелки (или Numpad 8/2/4/6) : Навигация и изменение значений (Shift - быстрее)
+- Enter / Numpad 5             : Выбор  |  Backspace / ПКМ : Назад
+- Язык, стиль UI, цвет шрифта и масштаб настраиваются в разделе "Интерфейс и настройки".
+
+
+--------------------------------------------------------------------------------
+[DEUTSCH] ANLEITUNG
+--------------------------------------------------------------------------------
+Installation:
+1. Kopiere "xinput1_3.dll" in den Prototype-Hauptordner (neben prototypef.exe).
+2. Behalte DXVK "d3d9.dll", falls vorhanden. Entferne alte externe FPS-Fix-Dateien.
+3. Starte prototypef.exe und drücke im Spiel INSERT, um das Menü zu öffnen.
+
+Tastenkürzel:
+- INSERT : Menü öffnen / schließen
+- F7     : Fernsteuerung für Autos/Panzer (WASD, Shift Boost, Space Bremse)
+- F8     : Sauberen PNG-Screenshot in Screenshots\ speichern
+- F9     : Fotomodus umschalten (im Menü neu belegbar)
+
+Steuerung (Trainer-Sidebar):
+- Pfeile (oder Numpad 8/2/4/6) : Navigation & Werte anpassen (Shift = schneller)
+- Enter / Numpad 5             : Auswählen  |  Backspace / Rechtsklick : Zurück
+- Sprache, UI-Stil, Schriftfarbe & Skalierung findest du unter "UI & Einstellungen".
+
+
+--------------------------------------------------------------------------------
+[ESPAÑOL] INSTRUCCIONES
+--------------------------------------------------------------------------------
+Instalación:
+1. Copia "xinput1_3.dll" en la carpeta principal de Prototype (junto a prototypef.exe).
+2. No borres DXVK "d3d9.dll" si lo usas. Quita cualquier FPS Fix antiguo externo.
+3. Inicia prototypef.exe y pulsa INSERT en el juego para abrir el menú.
+
+Atajos:
+- INSERT : Abrir / cerrar el menú
+- F7     : Control remoto de coches/tanques (WASD, Shift turbo, Space freno)
+- F8     : Captura PNG limpia en Screenshots\
+- F9     : Activar Modo Foto (personalizable en el menú)
+
+Controles (Barra Trainer):
+- Flechas (o Numpad 8/2/4/6) : Navegar y ajustar valores (Shift = más rápido)
+- Enter / Numpad 5           : Seleccionar  |  Backspace / Clic derecho : Volver
+- Cambia idioma, estilo de UI, color de fuente y escala en "Interfaz y ajustes".
+
+
+--------------------------------------------------------------------------------
+[हिन्दी] निर्देश
+--------------------------------------------------------------------------------
+इंस्टॉलेशन:
+1. "xinput1_3.dll" को अपने Prototype गेम फ़ोल्डर (prototypef.exe के पास) में कॉपी करें।
+2. यदि आप DXVK "d3d9.dll" उपयोग करते हैं तो उसे न हटाएं। पुराने FPS Fix फ़ाइल हटा दें।
+3. prototypef.exe चलाएं और गेम में INSERT दबाकर मेनू खोलें।
+
+शॉर्टकट कुंजियाँ:
+- INSERT : मेनू खोलें / बंद करें
+- F7     : रिमोट कार / टैंक नियंत्रण (WASD ड्राइव, Shift बूस्ट, Space ब्रेक)
+- F8     : Screenshots\ में साफ़ PNG स्क्रीनशॉट सहेजें
+- F9     : फोटो मोड चालू / बंद करें
+
+नियंत्रण:
+- तीर कुंजियाँ (या Numpad 8/2/4/6) : नेविगेट और मान बदलें
+- Enter : चुनें  |  Backspace / राइट-क्लिक : वापस जाएं
+- भाषा, यूआई शैली, फ़ॉन्ट रंग और स्केल "यूआई और सेटिंग्स" में बदलें।
+
+
+--------------------------------------------------------------------------------
+[PORTUGUÊS] INSTRUÇÕES
+--------------------------------------------------------------------------------
+Instalação:
+1. Copie "xinput1_3.dll" para a pasta principal do Prototype (ao lado de prototypef.exe).
+2. Mantenha o DXVK "d3d9.dll" se você usar. Remova qualquer FPS Fix antigo externo.
+3. Abra prototypef.exe e aperte INSERT no jogo para abrir o menu.
+
+Atalhos:
+- INSERT : Abrir / fechar menu
+- F7     : Controle remoto de carros/tanques (WASD, Shift turbo, Space freio)
+- F8     : Capturar PNG limpo em Screenshots\
+- F9     : Alternar Modo Foto (personalizável no menu)
+
+Controles (Barra Trainer):
+- Setas (ou Numpad 8/2/4/6) : Navegar e ajustar valores (Shift = mais rápido)
+- Enter / Numpad 5          : Selecionar  |  Backspace / Botão direito : Voltar
+- Mude idioma, estilo de interface, cor da fonte e escala em "Interface e Ajustes".
+
+
+================================================================================
+  Made by sensin
+  Itssensin on Nexus Mods
+  Nexus Mods : https://www.nexusmods.com/profile/Itssensin/mods
+  All Links  : https://bio.site/Sensin.mod
+  GitHub     : https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu
+================================================================================

@@ -3,6 +3,8 @@
 
 #include <d3d9.h>
 #include <wincodec.h>
+#include <mmsystem.h>
+#include <intrin.h>
 #include <MinHook.h>
 #include <imgui.h>
 #include <imgui_impl_dx9.h>
@@ -38,6 +40,7 @@ WNDPROC        oWndProc      = nullptr;
 
 HWND              g_hwnd           = nullptr;
 IDirect3DDevice9* g_device         = nullptr;
+ImFont*           g_titleFont      = nullptr;
 bool              g_imguiInit      = false;
 bool              g_d3dHooked      = false;
 bool              g_shuttingDown   = false;
@@ -53,6 +56,95 @@ bool              g_cursorWasShown = false;
 
 std::chrono::steady_clock::time_point g_lastFpsTime;
 int g_frameCounter = 0;
+
+// FPS Unlocker: 1-frame-in-flight GPU event sync + Precision Hybrid QPC Frame Pacer
+IDirect3DQuery9* g_syncQueries[2] = { nullptr, nullptr };
+bool             g_syncIssued[2]  = { false, false };
+int              g_syncSlot       = 0;
+bool             g_timerPeriodSet = false;
+LARGE_INTEGER    g_qpcFreq        = {};
+LONGLONG         g_nextFrameQpc   = 0;
+
+void ReleaseSyncQueries() {
+    for (int i = 0; i < 2; ++i) {
+        if (g_syncQueries[i]) {
+            g_syncQueries[i]->Release();
+            g_syncQueries[i] = nullptr;
+        }
+        g_syncIssued[i] = false;
+    }
+    g_syncSlot = 0;
+    g_nextFrameQpc = 0;
+}
+
+void RunLowLatencySyncAndFramePacer(IDirect3DDevice9* device) {
+    const auto& cfg = ModRuntime::g_config;
+
+    // 1. High-FPS Mouse Fix: keep max 1 frame in flight on GPU so mouse never feels delayed/stuttery
+    if (cfg.mouseInputFixEnabled && device) {
+        if (!g_syncQueries[0] && !g_syncQueries[1]) {
+            device->CreateQuery(D3DQUERYTYPE_EVENT, &g_syncQueries[0]);
+            device->CreateQuery(D3DQUERYTYPE_EVENT, &g_syncQueries[1]);
+        }
+        int cur = g_syncSlot;
+        int prev = cur ^ 1;
+        if (g_syncQueries[cur]) {
+            g_syncQueries[cur]->Issue(D3DISSUE_END);
+            g_syncIssued[cur] = true;
+        }
+        if (g_syncQueries[prev] && g_syncIssued[prev]) {
+            if (g_qpcFreq.QuadPart == 0) QueryPerformanceFrequency(&g_qpcFreq);
+            LARGE_INTEGER waitStart = {};
+            QueryPerformanceCounter(&waitStart);
+            const LONGLONG maxWaitTicks = (g_qpcFreq.QuadPart > 0) ? (g_qpcFreq.QuadPart / 40) : 0; // 25ms safety cap
+            while (g_syncQueries[prev]->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) {
+                _mm_pause();
+                if (maxWaitTicks > 0) {
+                    LARGE_INTEGER now = {};
+                    QueryPerformanceCounter(&now);
+                    if (now.QuadPart - waitStart.QuadPart >= maxWaitTicks) break;
+                }
+            }
+            g_syncIssued[prev] = false;
+        }
+        g_syncSlot = prev;
+    }
+
+    // 2. Optional Smooth QPC Frame Cap (0 = Off, 30..300 = flat frametimes without Sleep() stutter)
+    int limit = cfg.fpsLimit;
+    if (limit <= 0) {
+        g_nextFrameQpc = 0;
+        return;
+    }
+    if (limit < 30) limit = 30;
+    if (limit > 300) limit = 300;
+
+    if (g_qpcFreq.QuadPart == 0) {
+        QueryPerformanceFrequency(&g_qpcFreq);
+    }
+    if (g_qpcFreq.QuadPart <= 0) return;
+
+    const LONGLONG targetTicks = g_qpcFreq.QuadPart / limit;
+    const LONGLONG spinMargin  = (g_qpcFreq.QuadPart * 2) / 1000; // 2.0 ms spin window
+
+    LARGE_INTEGER now = {};
+    QueryPerformanceCounter(&now);
+    if (g_nextFrameQpc == 0 || now.QuadPart > g_nextFrameQpc + targetTicks) {
+        g_nextFrameQpc = now.QuadPart + targetTicks;
+        return;
+    }
+
+    // Coarse 1ms sleep while well ahead of deadline, then spin-wait with _mm_pause() for sub-0.05ms accuracy
+    while (now.QuadPart + spinMargin < g_nextFrameQpc) {
+        Sleep(1);
+        QueryPerformanceCounter(&now);
+    }
+    while (now.QuadPart < g_nextFrameQpc) {
+        _mm_pause();
+        QueryPerformanceCounter(&now);
+    }
+    g_nextFrameQpc += targetTicks;
+}
 
 void UpdateFpsCounter() {
     ++g_frameCounter;
@@ -191,25 +283,91 @@ LRESULT CALLBACK Hook_WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return CallWindowProcA(oWndProc, hWnd, msg, wParam, lParam);
 }
 
-void LoadFontsWithArabic(ImGuiIO& io) {
-    io.Fonts->AddFontDefault();
-    const char* candidates[] = {
-        "C:\\Windows\\Fonts\\tahoma.ttf",
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf"
+void LoadUnicodeFonts(ImGuiIO& io) {
+    static const ImWchar kBaseRanges[] = {
+        0x0020, 0x00FF, // Basic Latin + Latin-1 Supplement (EN, DE, ES, PT)
+        0x0400, 0x052F, // Cyrillic (RU)
+        0x2010, 0x2026, // Punctuation / dashes
+        0
     };
     static const ImWchar kArabicRanges[] = {
         0x0600, 0x06FF,
         0xFE70, 0xFEFF,
         0
     };
-    for (const char* fontPath : candidates) {
+    static const ImWchar kDevanagariRanges[] = {
+        0x0900, 0x097F, // Hindi / Devanagari
+        0
+    };
+
+    const char* baseCandidates[] = {
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "C:\\Windows\\Fonts\\tahoma.ttf",
+        "C:\\Windows\\Fonts\\arial.ttf"
+    };
+    bool baseLoaded = false;
+    for (const char* fontPath : baseCandidates) {
         if (GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
             ImFontConfig cfg;
-            cfg.MergeMode = true;
+            cfg.OversampleH = 2;
+            cfg.OversampleV = 1;
+            cfg.PixelSnapH  = true;
+            if (io.Fonts->AddFontFromFileTTF(fontPath, 16.0f, &cfg, kBaseRanges) != nullptr) {
+                baseLoaded = true;
+                break;
+            }
+        }
+    }
+    if (!baseLoaded) {
+        io.Fonts->AddFontDefault();
+    }
+
+    // Merge Arabic glyphs
+    const char* arabicCandidates[] = {
+        "C:\\Windows\\Fonts\\tahoma.ttf",
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "C:\\Windows\\Fonts\\arial.ttf"
+    };
+    for (const char* fontPath : arabicCandidates) {
+        if (GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
+            ImFontConfig cfg;
+            cfg.MergeMode  = true;
             cfg.PixelSnapH = true;
-            io.Fonts->AddFontFromFileTTF(fontPath, 15.0f, &cfg, kArabicRanges);
+            io.Fonts->AddFontFromFileTTF(fontPath, 16.0f, &cfg, kArabicRanges);
             break;
+        }
+    }
+
+    // Merge Devanagari (Hindi) glyphs
+    const char* hindiCandidates[] = {
+        "C:\\Windows\\Fonts\\Nirmala.ttf",
+        "C:\\Windows\\Fonts\\mangal.ttf"
+    };
+    for (const char* fontPath : hindiCandidates) {
+        if (GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
+            ImFontConfig cfg;
+            cfg.MergeMode  = true;
+            cfg.PixelSnapH = true;
+            io.Fonts->AddFontFromFileTTF(fontPath, 17.0f, &cfg, kDevanagariRanges);
+            break;
+        }
+    }
+
+    // Load bold title font for Trainer Sidebar header banner
+    g_titleFont = nullptr;
+    const char* boldCandidates[] = {
+        "C:\\Windows\\Fonts\\segoeuib.ttf",
+        "C:\\Windows\\Fonts\\tahomabd.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf"
+    };
+    for (const char* fontPath : boldCandidates) {
+        if (GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
+            ImFontConfig cfg;
+            cfg.OversampleH = 2;
+            cfg.OversampleV = 1;
+            cfg.PixelSnapH  = true;
+            g_titleFont = io.Fonts->AddFontFromFileTTF(fontPath, 24.0f, &cfg, kBaseRanges);
+            if (g_titleFont) break;
         }
     }
 }
@@ -365,7 +523,7 @@ void EnsureImGuiInitialized(IDirect3DDevice9* device) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr; // We manage PrototypeModMenu.ini explicitly
 
-    LoadFontsWithArabic(io);
+    LoadUnicodeFonts(io);
     ApplyDarkNeutralTheme();
 
     if (!ImGui_ImplWin32_Init(g_hwnd)) {
@@ -583,13 +741,24 @@ HRESULT STDMETHODCALLTYPE Hook_EndScene(IDirect3DDevice9* device) {
     return oEndScene(device);
 }
 
+HRESULT STDMETHODCALLTYPE Hook_Present(IDirect3DDevice9* device, const RECT* pSourceRect, const RECT* pDestRect,
+                                       HWND hDestWindowOverride, const RGNDATA* pDirtyRegion) {
+    HRESULT hr = oPresent(device, pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
+    if (!g_shuttingDown && !g_modDisabled && (g_device == nullptr || device == g_device)) {
+        RunLowLatencySyncAndFramePacer(device);
+    }
+    return hr;
+}
+
 HRESULT STDMETHODCALLTYPE Hook_Reset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* pPresentationParameters) {
     if (pPresentationParameters) {
-        ModLog::Write("Device Reset: %ux%u windowed=%d fmt=%d msaa=%d", pPresentationParameters->BackBufferWidth,
+        ModLog::Write("Device Reset: %ux%u windowed=%d fmt=%d msaa=%d interval=0x%lX", pPresentationParameters->BackBufferWidth,
                       pPresentationParameters->BackBufferHeight, pPresentationParameters->Windowed,
                       static_cast<int>(pPresentationParameters->BackBufferFormat),
-                      static_cast<int>(pPresentationParameters->MultiSampleType));
+                      static_cast<int>(pPresentationParameters->MultiSampleType),
+                      static_cast<unsigned long>(pPresentationParameters->PresentationInterval));
     }
+    ReleaseSyncQueries();
     if (g_imguiInit) {
         ImGui_ImplDX9_InvalidateDeviceObjects();
     }
@@ -623,6 +792,7 @@ void HookDeviceVtable(IDirect3DDevice9* dev, const char* origin) {
     if (!vtable) return;
     // IDirect3DDevice9: Reset = slot 16, Present = slot 17, EndScene = slot 42
     void* pReset    = vtable[16];
+    void* pPresent  = vtable[17];
     void* pEndScene = vtable[42];
 
     char d1[256] = {}, d2[256] = {};
@@ -632,9 +802,12 @@ void HookDeviceVtable(IDirect3DDevice9* dev, const char* origin) {
 
     MH_STATUS s1 = MH_CreateHook(pReset, reinterpret_cast<void*>(&Hook_Reset), reinterpret_cast<void**>(&oReset));
     if (s1 == MH_OK) s1 = MH_EnableHook(pReset);
+    MH_STATUS sp = MH_CreateHook(pPresent, reinterpret_cast<void*>(&Hook_Present), reinterpret_cast<void**>(&oPresent));
+    if (sp == MH_OK) sp = MH_EnableHook(pPresent);
     MH_STATUS s2 = MH_CreateHook(pEndScene, reinterpret_cast<void*>(&Hook_EndScene), reinterpret_cast<void**>(&oEndScene));
     if (s2 == MH_OK) s2 = MH_EnableHook(pEndScene);
-    ModLog::Write("D3D9: Reset hook -> %s, EndScene hook -> %s", MH_StatusToString(s1), MH_StatusToString(s2));
+    ModLog::Write("D3D9: Reset hook -> %s, Present hook -> %s, EndScene hook -> %s",
+                  MH_StatusToString(s1), MH_StatusToString(sp), MH_StatusToString(s2));
 
     if (s2 != MH_OK) {
         ModLog::Write("ERROR: EndScene hook failed - the in-game menu cannot be shown");
@@ -650,9 +823,10 @@ HRESULT STDMETHODCALLTYPE Hook_CreateDevice(IDirect3D9* self, UINT adapter, D3DD
                                             D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
     HRESULT hr = oCreateDevice(self, adapter, type, focus, flags, pp, out);
     if (pp) {
-        ModLog::Write("Game called IDirect3D9::CreateDevice -> 0x%08lX  (%ux%u windowed=%d backbufferFmt=%d msaa=%d flags=0x%lX)",
+        ModLog::Write("Game called IDirect3D9::CreateDevice -> 0x%08lX  (%ux%u windowed=%d backbufferFmt=%d msaa=%d interval=0x%lX flags=0x%lX)",
                       static_cast<unsigned long>(hr), pp->BackBufferWidth, pp->BackBufferHeight, pp->Windowed,
-                      static_cast<int>(pp->BackBufferFormat), static_cast<int>(pp->MultiSampleType), flags);
+                      static_cast<int>(pp->BackBufferFormat), static_cast<int>(pp->MultiSampleType),
+                      static_cast<unsigned long>(pp->PresentationInterval), flags);
     }
     if (SUCCEEDED(hr) && out && *out) {
         HookDeviceVtable(*out, "game CreateDevice");
@@ -761,18 +935,27 @@ bool InstallViaDummyDevice() {
 
 namespace ModRuntime {
 
+void* GetTitleFontPtr() {
+    return static_cast<void*>(g_titleFont);
+}
+
 void InitializeAll() {
     ModLog::Write("InitializeAll: begin");
-    InitializeEarlyFpsFix();
-    InitializeEngineHooks();
-
-    // Preferred path: hook the game's own CreateDevice call. We never create a second device
-    // while the game is still starting up (that can interfere with fullscreen / exclusive mode).
-    bool createHooked = false;
-    for (int i = 0; i < 100 && !createHooked; ++i) {
-        createHooked = HookCreateDevice();
-        if (!createHooked) Sleep(100);
+    if (!g_timerPeriodSet) {
+        timeBeginPeriod(1);
+        g_timerPeriodSet = true;
     }
+    InitializeEarlyFpsFix();
+
+    // Hook IDirect3D9::CreateDevice BEFORE engine hooks so we catch the game's initial
+    // CreateDevice call (needed for FPS Unlocker VSync override from frame 1).
+    bool createHooked = false;
+    for (int i = 0; i < 40 && !createHooked; ++i) {
+        createHooked = HookCreateDevice();
+        if (!createHooked) Sleep(25);
+    }
+
+    InitializeEngineHooks();
 
     // Wait for the game to create its device (up to 20 s).
     for (int i = 0; i < 200 && !g_d3dHooked; ++i) Sleep(100);
@@ -784,7 +967,9 @@ void InitializeAll() {
             Sleep(100);
         }
     }
-    ModLog::Write("InitializeAll: done. D3D9 hooked=%d engine hooks ready=%d", g_d3dHooked ? 1 : 0, g_telemetry.engineAttached ? 1 : 0);
+    ModLog::Write("InitializeAll: done. D3D9 hooked=%d engine hooks ready=%d mouseFix=%d fpsLimit=%d",
+                  g_d3dHooked ? 1 : 0, g_telemetry.engineAttached ? 1 : 0,
+                  g_config.mouseInputFixEnabled ? 1 : 0, g_config.fpsLimit);
     if (!g_d3dHooked) {
         ModLog::Write("ERROR: Direct3D 9 could not be hooked - the in-game menu will not appear.");
     }
@@ -793,6 +978,11 @@ void InitializeAll() {
 void ShutdownAll() {
     g_shuttingDown = true;
     SaveConfig();
+    ReleaseSyncQueries();
+    if (g_timerPeriodSet) {
+        timeEndPeriod(1);
+        g_timerPeriodSet = false;
+    }
 
     if (g_hwnd && oWndProc) {
         SetWindowLongPtrA(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oWndProc));

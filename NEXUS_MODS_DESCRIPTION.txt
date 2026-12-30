@@ -1,9 +1,18 @@
-[size=5][b]Prototype (2009) Mod Menu + Live TimeCycle Editor + Win 8/10/11 FPS Fix[/b][/size]
+[size=5][b]Prototype (2009) All-in-1 Mod Menu + FPS & Mouse Fix[/b][/size]
 
 [b]Overview[/b]
-A lightweight, native x86 in-game Mod Menu and engine fix for [b]Prototype (2009)[/b] ([i]prototypef.exe[/i] / [i]prototypeenginef.dll[/i]). Built as a clean [b]xinput1_3.dll[/b] proxy with an ImGui Direct3D 9 overlay, it is fully compatible with [b]DXVK (d3d9.dll)[/b] and widescreen/FOV patches, and includes a built-in in-process fix for the modern Windows HID low-FPS bug (no Administrator rights required).
+An easy-to-use in-game Mod Menu for [b]Prototype (2009)[/b] packed with powers, camera modes, Photo Mode, time/weather controls, and built-in fixes for Windows 8/10/11 low FPS and high-FPS mouse lag. Just drop one file ([b]xinput1_3.dll[/b]) into your game folder, launch the game, and press [b]INSERT[/b] to open the menu.
 
-Toggle the menu at any time in-game by pressing [b]INSERT[/b].
+[size=4][b]Supported Languages / اللغات المدعومة[/b][/size]
+[list]
+[*][b]العربية (مصري):[/b] المود ده بيدعم العربي (مصري) بالكامل من جوه القائمة!
+[*][b]English:[/b] Full English UI supported.
+[*][b]Русский:[/b] Этот мод полностью поддерживает русский язык!
+[*][b]Deutsch:[/b] Diese Mod unterstützt Deutsch vollständig!
+[*][b]Español:[/b] ¡Este mod soporta Español por completo!
+[*][b]हिन्दी (India):[/b] यह मॉड हिन्दी (Hindi) को सपोर्ट करता है!
+[*][b]Português:[/b] Este mod suporta Português completamente!
+[/list]
 
 [size=4][b]Features[/b][/size]
 [list]
@@ -32,7 +41,14 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [*][b]FOV Changer:[/b] Real-time chase-camera Field of View slider (40 to 120 degrees).
 [*][b]FPS Camera (First-Person Mode):[/b] Stabilized eye-level first-person camera mode with optional player-body hiding, configurable Eye Height, Forward Offset, full FOV compatibility, and instant third-person restore when disabled.
 [*][b]Photo Mode (F9, Rebindable) + F8 Clean PNG Screenshots:[/b] Toggle Photo Mode with [b]F9[/b] (or rebind any key in the UI / [i]PrototypeModMenu.ini[/i]) to freeze the entire game world mid-action with full free-fly camera control (W/A/S/D, E/Q, Right-Mouse Drag or Arrows, Shift/Ctrl), Game HUD hiding, and full-resolution [b].png[/b] capture saved to [i]Screenshots\[/i] on [b]F8[/b] (without the mod menu overlay).
-[*][b]Bilingual Menu (English / Egyptian Arabic):[/b] Switch between English and Egyptian Arabic directly in the mod menu.
+[*][b]Dual UI Styles — Trainer Sidebar (Default) + Classic Window:[/b]
+  [list]
+  [*][b]Trainer Sidebar UI (Default):[/b] Compact, left-anchored Prototype red-and-black sidebar trainer with bold crimson header banner, breadcrumb bar, item counter, and full [b]Keyboard[/b] (Arrow keys / Numpad 8-2-4-6, Enter / Numpad 5, Backspace / Numpad 0, Shift for 5x slider steps) + [b]Mouse[/b] (hover, click, right-click back, draggable header) controls.
+  [*][b]Classic Window UI:[/b] The original tabbed ImGui window — switch between Trainer Sidebar and Classic anytime under [i]UI & Settings[/i].
+  [/list]
+[*][b]Font Color & UI Scaling (Both UIs):[/b] Choose from 6 font color presets (Crisp White, Prototype Crimson, Amber Gold, Tactical Green, Ice Cyan, Silver Mist) or pick any [b]Custom RGB[/b] color, and scale the entire interface from [b]0.75x to 1.75x[/b] — works in both the Trainer Sidebar UI and the Classic Window UI and saves to [i]PrototypeModMenu.ini[/i].
+[*][b]7-Language Menu UI:[/b] Switch live between [b]English[/b], [b]Arabic (Egypt)[/b], [b]Russian[/b], [b]German[/b], [b]Spanish[/b], [b]Hindi (India)[/b], and [b]Portuguese[/b] directly in the mod menu.
+[*][b]High-FPS Mouse Fix (Anti-Lag / Anti-Stutter):[/b] Prototype can develop mouse input delay, lag, or camera stutter when running above ~66 FPS. The built-in 1-frame-in-flight GPU sync keeps mouse movement crisp and responsive without forcing VSync changes, plus an optional smooth FPS cap ([b]Off[/b], [b]60[/b], [b]66[/b], [b]120[/b], [b]144[/b], or custom up to 300) if you prefer a locked framerate.
 [*][b]Camera Angle & Framing Controls:[/b] Live pitch and yaw angle offsets, camera distance, max height, and avatar offset (X/Y/Z) adjustments with one-click reset.
 [*][b]Live TimeCycle Editor:[/b]
   [list]
@@ -114,7 +130,8 @@ Toggle the menu at any time in-game by pressing [b]INSERT[/b].
 [/list]
 
 [size=4][b]Credits[/b][/size]
-Made by sensin or akasensin on GitHub
+Made by sensin
+Itssensin on Nexus Mods
 [list]
 [*][url=https://www.nexusmods.com/profile/Itssensin/mods]Nexus Mods Profile[/url]
 [*][url=https://bio.site/Sensin.mod]My Links (bio.site/Sensin.mod)[/url]
@@ -145,7 +162,10 @@ Made by sensin or akasensin on GitHub
 [*][b]ذخيرة لا نهائية:[/b] ذخيرة مبتخلصش للأسلحة اللي بتشيلها وأسلحة المركبات.
 [*][b]تغيير الوقت والطقس ومحرر الإضاءة (TimeCycle Editor):[/b] تتحكم في الساعة (0 - 24)، تثبت الوقت، تغير سرعة اليوم، وتعدل ألوان السما والشمس والضباب والغيوم والإضاءة وتحفظهم في ملف.
 [*][b]كاميرا منظور الشخص الأول (FPS Camera) + وضع التصوير (Photo Mode - F9):[/b] كاميرا منظور أول شغالة مع الـ FOV، ووضع تصوير بزرار [b]F9[/b] (قابل للتغيير من المنيو أو ملف الـ ini) بيوقف العالم كله ويخفي الـ HUD وياخد صور [b].png[/b] بأعلى جودة بزرار [b]F8[/b] في مجلد [i]Screenshots\[/i].
-[*][b]واجهة عربي وإنجليزي:[/b] تقلب بين الإنجليزي والمصري في ثانية من جوه المنيو.
+[*][b]واجهتين للمنيو — القائمة الجانبية (الافتراضي) + الواجهة الكلاسيكية:[/b] واجهة جانبية فخمة باللون الأحمر والأسود تتحكم فيها بالأسهم أو الـ Numpad أو الماوس، وتقدر تبدل للواجهة الكلاسيكية في أي وقت من إعدادات الواجهة.
+[*][b]تغيير لون الخط وحجم الواجهة (في الواجهتين):[/b] 6 ألوان خط جاهزة + اختيار أي لون RGB مخصص، وتكبير/تصغير الواجهة من 0.75x لحد 1.75x شغال في الواجهة الجانبية والواجهة الكلاسيكية.
+[*][b]7 لغات للمنيو:[/b] إنجليزي، عربي (مصري)، روسي، ألماني، إسباني، هندي، وبرتغالي — تقلب بينهم فوراً من جوه المنيو.
+[*][b]إصلاح لاج وتأخير الماوس على الفريمات العالية:[/b] اللعبة لما بتعدي ~66 فريم ممكن يحصل فيها تأخير أو تقطيع في الماوس — المود فيه حل مدمج بيخلي حركة الماوس ناعمة وفورية، مع مثبت فريمات اختياري لو حابب.
 [*][b]حل مشكلة الفريمات على ويندوز 8/10/11:[/b] بيفلتر أجهزة HID اللي بتثبت اللعبة عند 20-25 فريم.
 [/list]
 
@@ -191,7 +211,8 @@ Made by sensin or akasensin on GitHub
 [/list]
 
 [size=4][b]الحقوق والروابط[/b][/size]
-Made by sensin or akasensin on GitHub
+Made by sensin
+Itssensin on Nexus Mods
 [list]
 [*][url=https://www.nexusmods.com/profile/Itssensin/mods]صفحتي على Nexus Mods[/url]
 [*][url=https://bio.site/Sensin.mod]كل روابطي (bio.site/Sensin.mod)[/url]

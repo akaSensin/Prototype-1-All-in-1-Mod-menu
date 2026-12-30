@@ -72,4 +72,5 @@ target_link_libraries(xinput1_3 PRIVATE
     windowscodecs
     user32
     gdi32
+    winmm
 )

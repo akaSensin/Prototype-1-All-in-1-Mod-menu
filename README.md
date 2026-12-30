@@ -24,7 +24,16 @@ Native x86 in-game mod menu (`xinput1_3.dll` proxy + ImGui DX9 overlay) for **Pr
 - **FOV Changer:** Live chase-camera FOV slider (`40 deg` - `120 deg`) applied directly to the active `OnFootCamera` projection without overwriting DXVK.
 - **FPS Camera (First-Person Mode):** Stabilized first-person camera at Alex's eye level with optional player-body hiding, configurable Eye Height and Forward Offset sliders, full FOV compatibility, and instant third-person restore when turned off.
 - **Photo Mode (`F9`, rebindable) & Clean PNG Screenshots (`F8`):** Press **`F9`** (or any custom key bound via the Camera / FOV tab or `PhotoModeHotkey` in `PrototypeModMenu.ini`) to toggle Photo Mode, freezing the game world simulation mid-action (`GameflowPause`) with free-fly camera controls (`W/A/S/D`, `E/Q`, Right-Mouse Drag / Arrow keys, `Shift`/`Ctrl` speed), optional Game HUD hiding, and full-resolution `.png` screenshot capture saved to `Screenshots\` when pressing **`F8`** (excluding the mod menu UI).
-- **Bilingual Menu UI:** Instant switch between **English** and **Egyptian Arabic** (`PrototypeModMenu.ini` persisted) with contextual Arabic glyph shaping and RTL rendering.
+- **Dual UI Styles (Trainer Sidebar Default + Classic Window):**
+  - **Trainer Sidebar UI (Default):** Compact, left-anchored Prototype red-and-black sidebar trainer with bold crimson header banner, breadcrumb bar, item counter, inline color pickers, and full **Keyboard** (`Arrow Keys` / `Numpad 8/2/4/6`, `Enter` / `Numpad 5`, `Backspace` / `Numpad 0`, hold `Shift` for 5x faster slider steps) + **Mouse** (hover, click, right-click to go back, draggable header) navigation.
+  - **Classic Window UI:** Original multi-tab ImGui window layout — switch between Trainer Sidebar and Classic anytime under **UI & Settings** (or the quick toggle button in Classic mode).
+- **Font Color & UI Scaling (Both UIs):**
+  - **Font Color:** 6 built-in presets (*Crisp White*, *Prototype Crimson*, *Amber Gold*, *Tactical Green*, *Ice Cyan*, *Silver Mist*) plus a full **Custom RGB** color picker — applies to both the Trainer Sidebar UI and the Classic Window UI.
+  - **UI Scale (`0.75x - 1.75x`):** Live scaling slider with one-click reset (`1.00x`) for 720p, 1080p, 1440p, and 4K displays, persisted in `PrototypeModMenu.ini`.
+- **7-Language Menu UI:** Instant in-game switching between **English**, **Arabic (Egypt)** (with contextual glyph shaping and RTL reordering), **Russian**, **German**, **Spanish**, **Hindi (India)**, and **Portuguese**, persisted in `PrototypeModMenu.ini`.
+- **High-FPS Mouse Fix & Optional Smooth Frame Cap:**
+  - Prototype (2009) can develop mouse lag, delay, or camera stutter when running above ~66.6 FPS.
+  - The built-in **High-FPS Mouse Fix** uses 1-frame-in-flight `D3DQUERYTYPE_EVENT` GPU sync (without overriding your VSync setting) so mouse aiming stays responsive with zero input delay, plus an **Optional Smooth FPS Cap** (`0 = Off`, or `30 - 300 FPS` with quick `60` / `66` / `120` / `144` presets) using `timeBeginPeriod(1)` + hybrid QPC spin-wait pacing.
 - **Camera Angle & Framing Controls:** Live pitch and yaw angle offsets, camera distance, max height, and avatar offset (`X / Y / Z`) overrides, plus a reset button.
 - **Live TimeCycle Editor (`TimeOfDayManager`):**
   - **Sun & Sky:** Live `SkyEval` override for Sun Disc colour/size/strength, Sun Glow size/strength, Sky colour, Horizon colour/size, Decay colour, and Star strength.
@@ -39,10 +48,11 @@ Native x86 in-game mod menu (`xinput1_3.dll` proxy + ImGui DX9 overlay) for **Pr
 
 ## Installation
 
-1. Copy `xinput1_3.dll` (built from `mod_src/build/Release/xinput1_3.dll`) into your **Prototype** game root folder next to `prototypef.exe` and `prototypeenginef.dll`.
+1. Copy `xinput1_3.dll` (built from `build/Release/xinput1_3.dll` or `build_win32/Release/xinput1_3.dll`) into your **Prototype** game root folder next to `prototypef.exe` and `prototypeenginef.dll`.
 2. Leave your existing DXVK `d3d9.dll` untouched; the mod hooks Direct3D 9 through `xinput1_3.dll` and forwards all XInput calls to Windows `System32\xinput1_3.dll`.
 3. Launch `prototypef.exe`.
-4. Press **`Insert`** in-game to open or close the Mod Menu overlay.
+4. Press **`Insert`** in-game to open or close the Mod Menu overlay (opens in the **Trainer Sidebar UI** by default; switch to Classic UI, change Language, Font Color, or UI Scale inside **UI & Settings**).
+5. See `INSTRUCTIONS - التعليمات - Инструкция - Anleitung - Instrucciones - निर्देश - Instruções.txt` for a multilingual quick-start guide, hotkeys, and controls.
 
 ### What you need (and don't need)
 
@@ -118,7 +128,8 @@ cmake --build mod_src/build --config Release
 
 ## Credits
 
-Made by sensin or akasensin on GitHub
+Made by sensin
+Itssensin on Nexus Mods
 - Nexus Mods: https://www.nexusmods.com/profile/Itssensin/mods
 - My Links: https://bio.site/Sensin.mod
 - GitHub: https://github.com/akaSensin/Prototype-1-All-in-1-Mod-menu

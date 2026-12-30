@@ -17,11 +17,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "sensin / akasensin"
+            VALUE "CompanyName", "sensin"
             VALUE "FileDescription", "Prototype (2009) All-in-1 Mod Menu & HID FPS Fix (XInput Proxy)"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "xinput1_3.dll"
-            VALUE "LegalCopyright", "Made by sensin or akasensin on GitHub (https://bio.site/Sensin.mod)"
+            VALUE "LegalCopyright", "Made by sensin | Itssensin on Nexus Mods (https://bio.site/Sensin.mod)"
             VALUE "OriginalFilename", "xinput1_3.dll"
             VALUE "ProductName", "Prototype All-in-1 Mod Menu"
             VALUE "ProductVersion", "1.0.0.0"

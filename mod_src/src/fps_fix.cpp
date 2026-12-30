@@ -32,19 +32,26 @@ const GUID kGuidDevInterfaceHid = {
 };
 
 using FnCoCreateInstance = HRESULT(WINAPI*)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+using FnDICreateDeviceA  = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8A*, REFGUID, LPDIRECTINPUTDEVICE8A*, LPUNKNOWN);
 using FnDIEnumDevicesA   = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8A*, DWORD, LPDIENUMDEVICESCALLBACKA, LPVOID, DWORD);
+using FnDIGetDeviceState = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPVOID);
+using FnDIGetDeviceData  = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPDIDEVICEOBJECTDATA, LPDWORD, DWORD);
 using FnSetupDiEnumDevIf = BOOL(WINAPI*)(HDEVINFO, PSP_DEVINFO_DATA, const GUID*, DWORD, PSP_DEVICE_INTERFACE_DATA);
 using FnSetupDiGetDetailA= BOOL(WINAPI*)(HDEVINFO, PSP_DEVICE_INTERFACE_DATA, PSP_DEVICE_INTERFACE_DETAIL_DATA_A, DWORD, PDWORD, PSP_DEVINFO_DATA);
 using FnSetupDiGetRegPropA = BOOL(WINAPI*)(HDEVINFO, PSP_DEVINFO_DATA, DWORD, PDWORD, PBYTE, DWORD, PDWORD);
 
 FnCoCreateInstance   oCoCreateInstance   = nullptr;
+FnDICreateDeviceA    oDICreateDeviceA    = nullptr;
 FnDIEnumDevicesA     oDIEnumDevicesA     = nullptr;
+FnDIGetDeviceState   oDIGetDeviceState   = nullptr;
+FnDIGetDeviceData    oDIGetDeviceData    = nullptr;
 FnSetupDiEnumDevIf   oSetupDiEnumDevIf   = nullptr;
 FnSetupDiGetDetailA  oSetupDiGetDetailA  = nullptr;
 FnSetupDiGetRegPropA oSetupDiGetRegPropA = nullptr;
 
 bool g_fpsFixHooked = false;
 bool g_diHooked     = false;
+bool g_diDevHooked  = false;
 
 std::string ToLowerAscii(const char* s) {
     if (!s) return {};
@@ -115,17 +122,66 @@ HRESULT STDMETHODCALLTYPE Hook_DIEnumDevicesA(
     return oDIEnumDevicesA(self, dwDevType, FilteredDIEnumCallback, &ctx, dwFlags);
 }
 
+HRESULT STDMETHODCALLTYPE Hook_DIGetDeviceState(IDirectInputDevice8A* self, DWORD cbData, LPVOID lpvData) {
+    HRESULT hr = oDIGetDeviceState(self, cbData, lpvData);
+    if (SUCCEEDED(hr) && ModRuntime::g_config.menuOpen && lpvData && cbData > 0) {
+        std::memset(lpvData, 0, cbData);
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE Hook_DIGetDeviceData(IDirectInputDevice8A* self, DWORD cbObjectData,
+                                               LPDIDEVICEOBJECTDATA rgdod, LPDWORD pdwInOut, DWORD dwFlags) {
+    HRESULT hr = oDIGetDeviceData(self, cbObjectData, rgdod, pdwInOut, dwFlags);
+    if (SUCCEEDED(hr) && ModRuntime::g_config.menuOpen && pdwInOut) {
+        *pdwInOut = 0;
+    }
+    return hr;
+}
+
+void HookDirectInputDeviceVtable(IDirectInputDevice8A* dev) {
+    if (g_diDevHooked || !dev) return;
+    void** vtable = *reinterpret_cast<void***>(dev);
+    if (!vtable) return;
+
+    // IDirectInputDevice8A: GetDeviceState = slot 9, GetDeviceData = slot 10
+    bool okState = (MH_CreateHook(vtable[9], reinterpret_cast<void*>(&Hook_DIGetDeviceState),
+                                  reinterpret_cast<void**>(&oDIGetDeviceState)) == MH_OK &&
+                    MH_EnableHook(vtable[9]) == MH_OK);
+    bool okData  = (MH_CreateHook(vtable[10], reinterpret_cast<void*>(&Hook_DIGetDeviceData),
+                                  reinterpret_cast<void**>(&oDIGetDeviceData)) == MH_OK &&
+                    MH_EnableHook(vtable[10]) == MH_OK);
+    if (okState || okData) {
+        g_diDevHooked = true;
+        ModLog::Write("  DirectInput8 device input-block hooks installed (state=%d data=%d)",
+                      okState ? 1 : 0, okData ? 1 : 0);
+    }
+}
+
+HRESULT STDMETHODCALLTYPE Hook_DICreateDeviceA(IDirectInput8A* self, REFGUID rguid,
+                                               LPDIRECTINPUTDEVICE8A* lplpDirectInputDevice, LPUNKNOWN pUnkOuter) {
+    HRESULT hr = oDICreateDeviceA(self, rguid, lplpDirectInputDevice, pUnkOuter);
+    if (SUCCEEDED(hr) && lplpDirectInputDevice && *lplpDirectInputDevice) {
+        HookDirectInputDeviceVtable(*lplpDirectInputDevice);
+    }
+    return hr;
+}
+
 void HookDirectInputVtable(IDirectInput8A* di) {
     if (g_diHooked || !di) return;
     void** vtable = *reinterpret_cast<void***>(di);
     if (!vtable) return;
 
-    // IDirectInput8A::EnumDevices is vtable slot 4 (0x10 / 4)
+    // IDirectInput8A::CreateDevice is vtable slot 3, EnumDevices is vtable slot 4
+    if (MH_CreateHook(vtable[3], reinterpret_cast<void*>(&Hook_DICreateDeviceA),
+                      reinterpret_cast<void**>(&oDICreateDeviceA)) == MH_OK) {
+        MH_EnableHook(vtable[3]);
+    }
     if (MH_CreateHook(vtable[4], reinterpret_cast<void*>(&Hook_DIEnumDevicesA),
                       reinterpret_cast<void**>(&oDIEnumDevicesA)) == MH_OK) {
         MH_EnableHook(vtable[4]);
         g_diHooked = true;
-        ModLog::Write("  DirectInput8 EnumDevices hook installed");
+        ModLog::Write("  DirectInput8 CreateDevice + EnumDevices hooks installed");
     }
 }
 

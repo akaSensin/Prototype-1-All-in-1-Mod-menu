@@ -107,7 +107,13 @@ DWORD WINAPI ModInitThread(LPVOID) {
 extern "C" {
 DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, void* pState) {
     EnsureRealXInputLoaded();
-    return pGetState ? pGetState(dwUserIndex, pState) : ERROR_DEVICE_NOT_CONNECTED;
+    if (!pGetState) return ERROR_DEVICE_NOT_CONNECTED;
+    DWORD res = pGetState(dwUserIndex, pState);
+    if (res == ERROR_SUCCESS && ModRuntime::g_config.menuOpen && pState) {
+        // Zero out XINPUT_GAMEPAD (bytes 4..15 of XINPUT_STATE) so controller cannot move player while menu is open
+        ZeroMemory(static_cast<uint8_t*>(pState) + 4, 12);
+    }
+    return res;
 }
 
 DWORD WINAPI Proxy_XInputSetState(DWORD dwUserIndex, void* pVibration) {
@@ -142,7 +148,12 @@ DWORD WINAPI Proxy_XInputGetKeystroke(DWORD dwUserIndex, DWORD dwReserved, void*
 
 DWORD WINAPI Proxy_XInputOrd100(DWORD dwUserIndex, void* pState) {
     EnsureRealXInputLoaded();
-    return pOrd100 ? pOrd100(dwUserIndex, pState) : ERROR_DEVICE_NOT_CONNECTED;
+    if (!pOrd100) return ERROR_DEVICE_NOT_CONNECTED;
+    DWORD res = pOrd100(dwUserIndex, pState);
+    if (res == ERROR_SUCCESS && ModRuntime::g_config.menuOpen && pState) {
+        ZeroMemory(static_cast<uint8_t*>(pState) + 4, 12);
+    }
+    return res;
 }
 
 DWORD WINAPI Proxy_XInputOrd101(DWORD dwUserIndex) {

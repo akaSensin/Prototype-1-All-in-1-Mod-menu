@@ -342,8 +342,22 @@ void LoadConfig() {
 
     g_config.fpsFixEnabled         = ReadBool("Performance", "HidFpsFixEnabled", g_config.fpsFixEnabled, p);
     g_config.fpsFixAlsoVendor      = ReadBool("Performance", "HidFpsFixAlsoVendor", g_config.fpsFixAlsoVendor, p);
+    g_config.mouseInputFixEnabled  = ReadBool("Performance", "MouseInputFixEnabled", g_config.mouseInputFixEnabled, p);
+    g_config.fpsLimit              = ReadInt("Performance", "FpsLimit", g_config.fpsLimit, p);
+    if (g_config.fpsLimit < 0) g_config.fpsLimit = 0;
+    if (g_config.fpsLimit > 300) g_config.fpsLimit = 300;
     g_config.toggleHotkey          = ReadInt("UI", "ToggleHotkey", g_config.toggleHotkey, p);
     g_config.language              = ReadInt("UI", "Language", g_config.language, p);
+    if (g_config.language < 0 || g_config.language > 6) g_config.language = 0;
+    g_config.uiStyle               = ReadInt("UI", "UiStyle", g_config.uiStyle, p);
+    if (g_config.uiStyle < 0 || g_config.uiStyle > 1) g_config.uiStyle = 0;
+    g_config.uiScale               = ReadFloat("UI", "UiScale", g_config.uiScale, p);
+    if (g_config.uiScale < 0.75f) g_config.uiScale = 0.75f;
+    if (g_config.uiScale > 1.75f) g_config.uiScale = 1.75f;
+    g_config.fontColorPreset       = ReadInt("UI", "FontColorPreset", g_config.fontColorPreset, p);
+    if (g_config.fontColorPreset < 0 || g_config.fontColorPreset > 6) g_config.fontColorPreset = 0;
+    LoadVec("UI", "CustomFontColor", g_config.customFontColor, 4, p);
+    g_config.customFontColor[3]    = 1.0f;
 
     LoadTimeCycleSection(g_config.timeCycle, p);
 }
@@ -389,8 +403,14 @@ void SaveConfig() {
 
     WriteBool("Performance", "HidFpsFixEnabled", g_config.fpsFixEnabled, p);
     WriteBool("Performance", "HidFpsFixAlsoVendor", g_config.fpsFixAlsoVendor, p);
+    WriteBool("Performance", "MouseInputFixEnabled", g_config.mouseInputFixEnabled, p);
+    WriteInt("Performance", "FpsLimit", g_config.fpsLimit, p);
     WriteInt("UI", "ToggleHotkey", g_config.toggleHotkey, p);
     WriteInt("UI", "Language", g_config.language, p);
+    WriteInt("UI", "UiStyle", g_config.uiStyle, p);
+    WriteFloat("UI", "UiScale", g_config.uiScale, p);
+    WriteInt("UI", "FontColorPreset", g_config.fontColorPreset, p);
+    SaveVec("UI", "CustomFontColor", g_config.customFontColor, 4, p);
 
     SaveTimeCycleSection(g_config.timeCycle, p);
 }

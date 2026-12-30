@@ -128,9 +128,11 @@ struct ModConfig {
     float camHeightOffset       = 1.5f;
     float camAvatarOffset[3]    = { 0.0f, 0.0f, 0.0f };
 
-    // FPS Fix (HID / DirectInput)
+    // FPS Fix (HID / DirectInput) & High-FPS Mouse Input Fix
     bool fpsFixEnabled          = true;
     bool fpsFixAlsoVendor       = true;
+    bool mouseInputFixEnabled   = true;  // 1-frame-in-flight GPU sync (fixes high-FPS mouse lag/delay/stutter)
+    int  fpsLimit               = 0;     // 0 = Off (Uncapped), 30..300 = Smooth QPC frame cap
 
     // TimeCycle Editor
     TimeCycleState timeCycle;
@@ -138,7 +140,11 @@ struct ModConfig {
     // UI
     bool menuOpen               = false;
     int toggleHotkey            = VK_INSERT;
-    int language                = 0; // 0 = English, 1 = Arabic (Egypt)
+    int language                = 0;     // 0=EN, 1=AR(EG), 2=RU, 3=DE, 4=ES, 5=HI(IN), 6=PT
+    int uiStyle                 = 0;     // 0=Trainer Sidebar (Default), 1=Classic Window
+    float uiScale               = 1.0f;  // 0.75 .. 1.75
+    int fontColorPreset         = 0;     // 0=White, 1=Crimson, 2=Amber, 3=Green, 4=Cyan, 5=Silver, 6=Custom
+    float customFontColor[4]    = { 0.96f, 0.96f, 0.97f, 1.0f };
 };
 
 struct RuntimeTelemetry {
@@ -184,4 +190,5 @@ void ResetCameraOverrides();
 
 // Overlay rendering (called from D3D9 hook)
 void RenderImGuiOverlay();
+void* GetTitleFontPtr();
 } // namespace ModRuntime
